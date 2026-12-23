@@ -1,0 +1,42 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{ tffile .ExampleFile }}
+{{- end }}
+
+## Behavior
+
+- The member is exactly one of `user_id`, `team_id` and `service_account_id`.
+- The scope follows from which of `organization_id` and `project_id` is set: a project membership with `project_id`, an organization membership with `organization_id`, and a global membership with neither. An organization membership also applies to every project in the organization.
+- A global membership needs a system administrator with admin mode active. A service account in a global membership must itself be global, and an organization or project service account can only be a member of its own organization or project.
+- Managing memberships needs the owner role in the organization or project.
+- The role is the only attribute updated in place. Changing the member or the scope replaces the membership. Switching any reference between an ID and a PRN of the same object is an in-place update.
+- Creating an organization makes its creator an owner of it. That membership already exists, so creating it again fails with `AlreadyExists`; import it instead.
+
+## Deletion
+
+An organization's last owner cannot be removed: deleting that membership, or changing its role, fails.
+
+{{ .SchemaMarkdown | trimspace }}
+
+{{- if .HasImportIDConfig }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile .ImportIDConfigFile }}
+{{- end }}
