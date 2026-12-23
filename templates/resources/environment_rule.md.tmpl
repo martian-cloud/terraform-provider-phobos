@@ -1,0 +1,37 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{ tffile .ExampleFile }}
+{{- end }}
+
+## Behavior
+
+- A rule belongs to an organization (`organization_id`) or a project (`project_id`). Exactly one of them must be set. An organization rule applies to the environments of that name in every project of the organization.
+- An organization or project has at most one rule per environment name. The environment does not have to exist yet.
+- A rule must allow at least one user, team, service account, role or release lifecycle. This is checked at plan time.
+- The lists are updated in place. Removing a list from the configuration clears it.
+- The environment name and the scope cannot be changed after creation: changing one replaces the rule. Switching `organization_id` or `project_id` between an ID and a PRN of the same object is an in-place update.
+
+{{ .SchemaMarkdown | trimspace }}
+
+{{- if .HasImportIDConfig }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile .ImportIDConfigFile }}
+{{- end }}
