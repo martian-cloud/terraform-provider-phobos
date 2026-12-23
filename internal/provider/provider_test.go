@@ -8,12 +8,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
 
-const (
-
-	// Each test should create the root/parent group by calling the createRootGroup function.
-	testGroupPath = "provider-test-parent-group"
-)
-
 var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"phobos": providerserver.NewProtocol6WithError(New()),
 }

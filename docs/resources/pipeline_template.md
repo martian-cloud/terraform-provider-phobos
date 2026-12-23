@@ -12,26 +12,61 @@ Defines and manages a version of a pipeline template.
 ## Example Usage
 
 ```terraform
-resource "phobos_pipeline_template" "example" {
+# One resource per version. Adding a version creates it beside the others; remove a
+# version from the map only when no pipeline or enabled schedule uses it.
+locals {
+  deploy_versions = {
+    "1.0.0" = "${path.module}/deploy-1.0.0.hcl"
+    "1.1.0" = "${path.module}/deploy-1.1.0.hcl"
+  }
+}
+
+resource "phobos_pipeline_template" "deploy" {
+  for_each = local.deploy_versions
+
   project_id       = "prn:project:my-org/my-project"
   name             = "deploy"
-  semantic_version = "1.0.0"
-  hcl_data         = file("${path.module}/deploy.hcl")
+  semantic_version = each.key
+  hcl_data         = file(each.value)
   visibility       = "ORGANIZATION"
   labels = {
     team = "platform"
+  }
+}
+
+# A single resource, for a template no pipeline has run from: create_before_destroy creates
+# the new version and moves the schedules that use it before it deletes the old version.
+resource "phobos_pipeline_template" "smoke_test" {
+  project_id       = "prn:project:my-org/my-project"
+  name             = "smoke-test"
+  semantic_version = "2.0.0"
+  hcl_data         = file("${path.module}/smoke-test.hcl")
+
+  lifecycle {
+    create_before_destroy = true
   }
 }
 ```
 
 ## Behavior
 
-- Each resource is one version of a versioned pipeline template. Phobos does not allow an uploaded template to change, so a change of `name`, `semantic_version` or `hcl_data` replaces it.
+- Each resource is one version of a versioned pipeline template (see Versions). Phobos does not allow an uploaded template to change, so a change of `name`, `semantic_version` or `hcl_data` replaces it.
 - Changing `hcl_data` without changing `semantic_version` fails at plan: publish new content as a new version.
 - `hcl_data` is decoded at plan, as `phobos pipeline validate` decodes it, without the plugin checks that need the server. Variables without a value are not an error.
 - `semantic_version` must be a full semantic version such as `1.0.0`.
 - `visibility` and `labels` are updated in place. Switching `project_id` between the project's ID and its PRN is an in-place update.
 - Labels are replaced as a whole: removing `labels` from the configuration clears them.
+
+## Versions
+
+A Phobos pipeline template is a set of versions, and each `phobos_pipeline_template` resource is one of them. A new version is a new object, so changing `semantic_version` on an existing resource replaces it, and Terraform by default deletes the old version before it creates the new one.
+
+Phobos refuses to delete a version that a pipeline or an enabled pipeline schedule uses (see Deletion). The apply then fails on the delete, and the old version stays as it was. To publish versions safely:
+
+- Keep one resource per version, for example with `for_each` over the versions, as in the example above. A new version is added beside the old ones and nothing is replaced. Remove a version from the configuration only when no pipeline or enabled schedule uses it.
+- For a template no pipeline has run from, a single resource with `lifecycle { create_before_destroy = true }` works: Terraform creates the new version, moves the schedules that reference the resource to it, then deletes the old version.
+
+To switch an existing single resource to `for_each` without replacing it, add a `moved` block from the old address to the instance of its version, for example `phobos_pipeline_template.deploy["1.0.0"]`.
 
 ## Deletion
 
