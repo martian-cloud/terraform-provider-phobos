@@ -265,3 +265,22 @@ resource "phobos_service_account" "sa" {
 }
 `, createOrganization(orgName, "a test organization"), projectName, name, extra, policies)
 }
+
+// testPrincipalServiceAccount returns an organization service account, for tests that need one
+// as a principal. Refer to it by testPrincipalPRN, which depends on the resource, so the
+// service account exists before the object that names it.
+func testPrincipalServiceAccount(name string) string {
+	return fmt.Sprintf(`
+resource "phobos_service_account" "principal" {
+	name            = "%s"
+	organization_id = phobos_organization.org.id
+	oidc_trust_policies = [{
+		issuer       = "https://issuer.example.com"
+		bound_claims = { sub = "principal" }
+	}]
+}
+`, name)
+}
+
+// testPrincipalPRN is the PRN of testPrincipalServiceAccount, as a Terraform expression.
+const testPrincipalPRN = `"prn:service_account:${phobos_organization.org.name}/${phobos_service_account.principal.name}"`

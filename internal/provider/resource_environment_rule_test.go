@@ -29,7 +29,7 @@ func TestEnvironmentRule(t *testing.T) {
 		Steps: []resource.TestStep{
 			// Create an organization rule that allows one user and one role.
 			{
-				Config: testEnvironmentRuleConfiguration(orgName, "phobos_organization.org.id", "production", `
+				Config: testEnvironmentRuleConfiguration(orgName, saName, "phobos_organization.org.id", "production", `
 	user_ids = ["prn:user:martian"]
 	role_ids = ["prn:role:release_manager"]`),
 				Check: resource.ComposeAggregateTestCheckFunc(
@@ -67,9 +67,8 @@ func TestEnvironmentRule(t *testing.T) {
 			// Remove the user and the role (removing them clears them), add a service account,
 			// and switch organization_id to the PRN: updated in place.
 			{
-				PreConfig: func() { testAccCreateServiceAccount(t, orgName, saName) },
-				Config: testEnvironmentRuleConfiguration(orgName, orgPRN, "production", `
-	service_account_ids = ["`+saPRN+`"]`),
+				Config: testEnvironmentRuleConfiguration(orgName, saName, orgPRN, "production", `
+	service_account_ids = [`+testPrincipalPRN+`]`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					testCheckAttrUnchanged(resourceName, "id", &id),
 					resource.TestCheckResourceAttr(resourceName, "organization_id", "prn:organization:"+orgName),
@@ -81,14 +80,14 @@ func TestEnvironmentRule(t *testing.T) {
 
 			// A rule that allows nobody is refused at plan.
 			{
-				Config:      testEnvironmentRuleConfiguration(orgName, orgPRN, "production", ""),
+				Config:      testEnvironmentRuleConfiguration(orgName, saName, orgPRN, "production", ""),
 				ExpectError: regexp.MustCompile(`Environment protection rule allows nobody`),
 			},
 
 			// Another environment name: replaced.
 			{
-				Config: testEnvironmentRuleConfiguration(orgName, orgPRN, "staging", `
-	service_account_ids = ["`+saPRN+`"]`),
+				Config: testEnvironmentRuleConfiguration(orgName, saName, orgPRN, "staging", `
+	service_account_ids = [`+testPrincipalPRN+`]`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					testCheckAttrChanged(resourceName, "id", &id),
 					resource.TestCheckResourceAttr(resourceName, "environment_name", "staging"),
@@ -145,7 +144,7 @@ func TestEnvironmentRuleInProject(t *testing.T) {
 	})
 }
 
-func testEnvironmentRuleConfiguration(orgName, organizationID, environmentName, extra string) string {
+func testEnvironmentRuleConfiguration(orgName, saName, organizationID, environmentName, extra string) string {
 	return fmt.Sprintf(`
 %s
 
@@ -154,7 +153,9 @@ resource "phobos_environment_rule" "r" {
 	environment_name = "%s"
 	%s
 }
-`, createOrganization(orgName, "a test organization"), organizationID, environmentName, extra)
+%s
+`, createOrganization(orgName, "a test organization"), organizationID, environmentName, extra,
+		testPrincipalServiceAccount(saName))
 }
 
 func testEnvironmentRuleInProjectConfiguration(orgName, projectID string) string {

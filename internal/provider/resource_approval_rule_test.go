@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
-	pb "gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/protos/gen"
 )
 
 func TestApprovalRule(t *testing.T) {
@@ -30,7 +29,7 @@ func TestApprovalRule(t *testing.T) {
 		Steps: []resource.TestStep{
 			// Create an organization approval rule with one user.
 			{
-				Config: testApprovalRuleConfiguration(orgName, ruleName, "phobos_organization.org.id", `
+				Config: testApprovalRuleConfiguration(orgName, ruleName, saName, "phobos_organization.org.id", `
 	description        = "the first description"
 	approvals_required = 1
 	user_ids           = ["prn:user:martian"]`),
@@ -67,11 +66,10 @@ func TestApprovalRule(t *testing.T) {
 			// Change the description, replace the user with a service account (removing
 			// user_ids clears it), and switch organization_id to the PRN: updated in place.
 			{
-				PreConfig: func() { testAccCreateServiceAccount(t, orgName, saName) },
-				Config: testApprovalRuleConfiguration(orgName, ruleName, orgPRN, `
+				Config: testApprovalRuleConfiguration(orgName, ruleName, saName, orgPRN, `
 	description         = "the second description"
 	approvals_required  = 1
-	service_account_ids = ["`+saPRN+`"]`),
+	service_account_ids = [`+testPrincipalPRN+`]`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					testCheckAttrUnchanged(resourceName, "id", &id),
 					resource.TestCheckResourceAttr(resourceName, "description", "the second description"),
@@ -83,10 +81,10 @@ func TestApprovalRule(t *testing.T) {
 
 			// Remove the description and add the user back: updated in place.
 			{
-				Config: testApprovalRuleConfiguration(orgName, ruleName, orgPRN, `
+				Config: testApprovalRuleConfiguration(orgName, ruleName, saName, orgPRN, `
 	approvals_required  = 1
 	user_ids            = ["prn:user:martian"]
-	service_account_ids = ["`+saPRN+`"]`),
+	service_account_ids = [`+testPrincipalPRN+`]`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					testCheckAttrUnchanged(resourceName, "id", &id),
 					resource.TestCheckResourceAttr(resourceName, "description", ""),
@@ -97,19 +95,19 @@ func TestApprovalRule(t *testing.T) {
 
 			// More approvals than approvers is refused at plan, before the replacement.
 			{
-				Config: testApprovalRuleConfiguration(orgName, ruleName, orgPRN, `
+				Config: testApprovalRuleConfiguration(orgName, ruleName, saName, orgPRN, `
 	approvals_required  = 3
 	user_ids            = ["prn:user:martian"]
-	service_account_ids = ["`+saPRN+`"]`),
+	service_account_ids = [`+testPrincipalPRN+`]`),
 				ExpectError: regexp.MustCompile(`Invalid approvals_required`),
 			},
 
 			// approvals_required cannot be updated: the rule is replaced.
 			{
-				Config: testApprovalRuleConfiguration(orgName, ruleName, orgPRN, `
+				Config: testApprovalRuleConfiguration(orgName, ruleName, saName, orgPRN, `
 	approvals_required  = 2
 	user_ids            = ["prn:user:martian"]
-	service_account_ids = ["`+saPRN+`"]`),
+	service_account_ids = [`+testPrincipalPRN+`]`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					testCheckAttrChanged(resourceName, "id", &id),
 					resource.TestCheckResourceAttr(resourceName, "approvals_required", "2"),
@@ -157,7 +155,7 @@ func TestApprovalRuleInProject(t *testing.T) {
 	})
 }
 
-func testApprovalRuleConfiguration(orgName, ruleName, organizationID, extra string) string {
+func testApprovalRuleConfiguration(orgName, ruleName, saName, organizationID, extra string) string {
 	return fmt.Sprintf(`
 %s
 
@@ -166,7 +164,9 @@ resource "phobos_approval_rule" "r" {
 	name               = "%s"
 	%s
 }
-`, createOrganization(orgName, "a test organization"), organizationID, ruleName, extra)
+%s
+`, createOrganization(orgName, "a test organization"), organizationID, ruleName, extra,
+		testPrincipalServiceAccount(saName))
 }
 
 func testApprovalRuleInProjectConfiguration(orgName, ruleName, projectID string) string {
@@ -190,29 +190,6 @@ resource "phobos_approval_rule" "r" {
 	user_ids           = ["prn:user:martian"]
 }
 `, createOrganization(orgName, "a test organization"), projectID, ruleName)
-}
-
-// testAccCreateServiceAccount creates an organization service account through the API, for
-// tests that need one as a principal. Deleting the organization deletes it.
-func testAccCreateServiceAccount(t *testing.T, orgName, name string) {
-	t.Helper()
-	ctx := context.Background()
-	c, err := newPhobosClient(ctx, &providerData{})
-	if err != nil {
-		t.Fatalf("creating the Phobos client: %v", err)
-	}
-	_, err = c.ServiceAccountsClient.CreateServiceAccount(ctx, &pb.CreateServiceAccountRequest{
-		Name:  name,
-		OrgId: new(prnutil.TypeOrganization.Build(orgName)),
-		Scope: pb.ScopeType_ORGANIZATION,
-		OidcTrustPolicies: []*pb.OIDCTrustPolicy{{
-			Issuer:      "https://issuer.example.com",
-			BoundClaims: map[string]string{"sub": "tpb"},
-		}},
-	})
-	if err != nil {
-		t.Fatalf("creating service account %s in %s: %v", name, orgName, err)
-	}
 }
 
 // TestApprovalRuleValidateConfig checks the scope, name, description and approval count rules
