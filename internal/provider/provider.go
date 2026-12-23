@@ -68,6 +68,7 @@ func (p *phobosProvider) Schema(_ context.Context, _ provider.SchemaRequest, res
 				Description:         "Static token to authenticate with the Phobos API",
 				MarkdownDescription: "A static token to use to authenticate with the Phobos API.",
 				Optional:            true,
+				Sensitive:           true,
 			},
 			"service_account_id": schema.StringAttribute{
 				Description:         "Service account ID (PRN or GID) to use for authenticating with the Phobos API",
@@ -78,6 +79,7 @@ func (p *phobosProvider) Schema(_ context.Context, _ provider.SchemaRequest, res
 				Description:         "Service account token to use for authenticating with the Phobos API",
 				MarkdownDescription: "A Service account token to use for authenticating with the Phobos API.",
 				Optional:            true,
+				Sensitive:           true,
 			},
 			"tls_skip_verify": schema.BoolAttribute{
 				Description:         "Skip TLS certificate verification when connecting to the Phobos API",
