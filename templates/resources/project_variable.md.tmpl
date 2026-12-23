@@ -1,0 +1,38 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{ tffile .ExampleFile }}
+{{- end }}
+
+## Behavior
+
+- A variable is identified in its project by its pipeline type, environment scope and key. The resource ID is the project's ID followed by `/<pipeline_type>:<environment_scope>:<key>`. Phobos gives a variable a new internal ID on every value change, so that ID is not used.
+- Only `value` is updated in place. Changing `key`, `pipeline_type` or `environment_scope`, or moving the variable to another project, replaces it. Switching `project_id` between the project's ID and its PRN is an in-place update.
+- Phobos keeps project variables in revisioned variable sets: every create, update or delete writes a new revision, and earlier revisions keep their values. A project holds at most 10000 revisions, which are never pruned.
+- Variables managed outside Terraform, in the same project, are left alone.
+- A `DEPLOYMENT` key set for `*` cannot also be set for a named environment. Phobos rejects that combination at apply.
+- The provider writes one project's variables one at a time, so the variables of one project in one Terraform run do not conflict. Another Terraform run, or the Phobos UI, changing the same project's variables at the same moment can still fail with a conflict; apply again.
+
+{{ .SchemaMarkdown | trimspace }}
+
+{{- if .HasImportIDConfig }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile .ImportIDConfigFile }}
+{{- end }}
