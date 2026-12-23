@@ -1,0 +1,58 @@
+---
+page_title: "{{ .ProviderShortName }} Provider"
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{ .ProviderShortName }} Provider
+
+{{ .Description | trimspace }}
+
+## Example Usage
+
+{{ tffile .ExampleFile }}
+
+## Installation
+
+```terraform
+terraform {
+  required_providers {
+    phobos = {
+      source = "martian-cloud/phobos"
+    }
+  }
+}
+```
+
+## Configuration
+
+Provide the API host and credentials, either in the `provider` block or with environment variables. Phobos does not configure the provider for you, including inside a Phobos pipeline, where the pipeline's own token is read-only: use a service account with the role the configuration needs.
+
+The host is taken from the `host` argument, or from `PHOBOS_ENDPOINT` if `host` is not set. If the host has no scheme, `https://` is assumed.
+
+### Authentication
+
+Credentials are resolved in the following order:
+
+1. A service account, when both a service account ID and a service account token are provided. The token is an OIDC token from an identity provider that the service account trusts. See `phobos_service_account` for how to configure trust policies.
+2. A static token.
+3. The `TF_TOKEN_<host>` environment variable, which is used as a static token. For example, the host `phobos.example.com` uses `TF_TOKEN_phobos_example_com`. This has the lowest priority.
+
+For credentials, environment variables take precedence over the values in the `provider` block, so a CI/CD system can supply them without changing the configuration. The one exception is the host: the `host` argument takes precedence over `PHOBOS_ENDPOINT`.
+
+| Environment variable | Provider argument |
+| --- | --- |
+| `PHOBOS_ENDPOINT` | `host` |
+| `PHOBOS_STATIC_TOKEN` | `static_token` |
+| `PHOBOS_SERVICE_ACCOUNT_ID` | `service_account_id` |
+| `PHOBOS_SERVICE_ACCOUNT_TOKEN` | `service_account_token` |
+
+### Permissions
+
+The provider can do only what its caller may do. Creating organizations, global service accounts and global memberships needs a system administrator with admin mode active. Everything else needs a role in the organization or project: managing agents and memberships needs the owner role.
+
+## Resource identifiers
+
+Arguments that refer to another Phobos resource, such as `organization_id` or `project_id`, accept either the resource's ID or its PRN (Phobos Resource Name), for example `prn:project:my-org/my-project`.
+
+{{ .SchemaMarkdown | trimspace }}

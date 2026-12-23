@@ -1,0 +1,134 @@
+# Terraform Provider testing workflow.
+name: Tests
+
+# This GitHub action runs your tests for each pull request and push.
+# Optionally, you can turn it on using a schedule for regular testing.
+on:
+  pull_request:
+    paths-ignore:
+      - "README.md"
+  push:
+    paths-ignore:
+      - "README.md"
+
+# Testing only needs permissions to read the repository contents.
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-go@v3
+        with:
+          go-version-file: "go.mod"
+          cache: true
+      - run: go install github.com/mgechev/revive@v1.3.7
+      - run: make lint
+
+  # Ensure project builds before running testing matrix
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-go@v3
+        with:
+          go-version-file: "go.mod"
+          cache: true
+      - run: go mod download
+      - run: go build -v .
+
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/setup-go@v3
+        with:
+          go-version-file: "go.mod"
+          cache: true
+      - run: go generate ./...
+      - name: git diff
+        run: |
+          git diff --compact-summary --exit-code || \
+            (echo; echo "Unexpected difference in directories after code generation. Run 'go generate ./...' command and commit."; exit 1)
+
+  # Run acceptance tests in a matrix with Terraform CLI versions
+  test:
+    name: Terraform Provider Acceptance Tests
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      phobos:
+        # Pinned to a phobos-api main build until a phobos-api release contains the gRPC services the provider needs.
+        image: registry.gitlab.com/infor-cloud/martian-cloud/phobos/phobos-all-in-one-docker
+        env:
+          PHOBOS_USER_CREDENTIAL_LOGIN_ENABLED: "true"
+        ports:
+          - 9000:9000 # API
+          - 9010:9010 # gRPC
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/health"
+          --health-interval 30s
+          --health-timeout 10s
+          --health-retries 5
+          --health-start-period 30s
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # list whatever Terraform versions here you would like to support
+        terraform:
+          - "1.0.*"
+          - "1.1.*"
+          - "1.2.*"
+          - "1.3.*"
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-go@v3
+        with:
+          go-version-file: "go.mod"
+          cache: true
+      - uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_version: ${{ matrix.terraform }}
+          terraform_wrapper: false
+      - run: go mod download
+      - env:
+          TF_ACC: "1"
+          PHOBOS_ENDPOINT: http://localhost:9000
+        run: |
+          # Log in using the OAuth2 resource owner password credentials grant.
+          PHOBOS_STATIC_TOKEN=$(curl -s -X POST 'http://localhost:9000/oauth/token' \
+          -H 'Content-Type: application/x-www-form-urlencoded' \
+          --data-urlencode 'grant_type=password' \
+          --data-urlencode 'client_id=phobos' \
+          --data-urlencode 'username=martian' \
+          --data-urlencode 'password=martian' | jq -r '.access_token')
+
+          if [ -z "$PHOBOS_STATIC_TOKEN" ] || [ "$PHOBOS_STATIC_TOKEN" = "null" ]; then
+            echo "Failed to obtain access token"
+            exit 1
+          fi
+          export PHOBOS_STATIC_TOKEN
+
+          # Activate admin mode for the logged-in user.
+          ADMIN_MODE_RESPONSE=$(curl -s -X POST 'http://localhost:9000/graphql' \
+          -H "Authorization: Bearer ${PHOBOS_STATIC_TOKEN}" \
+          -H 'Content-Type: application/json' \
+          --data '{"query":"mutation { activateAdminMode(input: {durationMinutes: 360}) { problems { message type } } }"}')
+
+          echo "Activate admin mode response: ${ADMIN_MODE_RESPONSE}"
+          if [ "$(echo "$ADMIN_MODE_RESPONSE" | jq '((.errors // []) | length) + ((.data.activateAdminMode.problems // []) | length)')" != "0" ]; then
+            echo "Failed to activate admin mode"
+            exit 1
+          fi
+
+          go test -v -cover ./internal/provider/
