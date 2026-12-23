@@ -67,7 +67,8 @@ jobs:
 
     services:
       phobos:
-        # Pinned to a phobos-api main build until a phobos-api release contains the gRPC services the provider needs.
+        # To be pinned to a phobos-api main build (main-<sha>) once the gRPC services the provider needs are merged,
+        # and back to latest after the phobos-api release that contains them.
         image: registry.gitlab.com/infor-cloud/martian-cloud/phobos/phobos-all-in-one-docker
         env:
           PHOBOS_USER_CREDENTIAL_LOGIN_ENABLED: "true"
@@ -118,6 +119,10 @@ jobs:
             exit 1
           fi
           export PHOBOS_STATIC_TOKEN
+
+          # A token Phobos issued itself, for the service account login test. The API verifies it at
+          # its own URL, which works here because the container listens on the ports it advertises.
+          export PHOBOS_TEST_SERVICE_ACCOUNT_TOKEN="$PHOBOS_STATIC_TOKEN"
 
           # Activate admin mode for the logged-in user.
           ADMIN_MODE_RESPONSE=$(curl -s -X POST 'http://localhost:9000/graphql' \
