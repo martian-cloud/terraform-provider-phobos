@@ -1,0 +1,41 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{ tffile .ExampleFile }}
+{{- end }}
+
+## Behavior
+
+- A plugin's source address has the form `<registry-hostname>/<organization>/<name>`, where the organization is the one that holds the plugin.
+- The name may contain digits, lowercase letters, hyphens and underscores, and cannot start or end with a hyphen or underscore. It must be unique within the organization.
+- The name and the organization cannot be changed after creation. Switching `organization_id` between the organization's ID and its PRN is an in-place update.
+- A private plugin is visible only to members of its organization.
+- Plugin versions are not managed by this resource. They are published with the Phobos CLI (`phobos plugin upload-version`), usually from the plugin's release pipeline.
+
+## Deletion
+
+Deleting a plugin also deletes all of its published versions and their binaries.
+
+{{ .SchemaMarkdown | trimspace }}
+
+{{- if .HasImportIDConfig }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile .ImportIDConfigFile }}
+{{- end }}
