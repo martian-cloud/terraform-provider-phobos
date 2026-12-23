@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -8,8 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
+	pb "gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/protos/gen"
 )
 
 // testServiceAccountTokenEnvVar names an OIDC token for TestProviderServiceAccountLogin.
@@ -18,13 +22,11 @@ const testServiceAccountTokenEnvVar = "PHOBOS_TEST_SERVICE_ACCOUNT_TOKEN"
 // TestProviderServiceAccountLogin checks that the provider logs in as a service account with
 // service_account_id and service_account_token. The test creates a service account that trusts
 // the token's issuer and subject, makes it an owner of a new organization, and creates a project
-// there through a second provider that logs in as the service account.
+// there with the provider's client logged in as the service account.
 //
 // It needs an OIDC token from an issuer the Phobos API can reach: set
-// PHOBOS_TEST_SERVICE_ACCOUNT_TOKEN, for example to a GitLab CI ID token. A token Phobos issues
-// itself does not work against a local instance in a container: Phobos fetches the discovery
-// document from the token's issuer, http://localhost:<port>, which inside the container is not
-// the API.
+// PHOBOS_TEST_SERVICE_ACCOUNT_TOKEN. A token Phobos issued itself works when the API can reach its
+// own URL, as in CI and with the local all-in-one container started on matching ports.
 func TestProviderServiceAccountLogin(t *testing.T) {
 	token := os.Getenv(testServiceAccountTokenEnvVar)
 	if token == "" {
@@ -56,23 +58,6 @@ resource "phobos_membership" "login" {
 }
 `, createOrganization(orgName, "a test organization"), saName, issuer, subject)
 
-	// The service account is named by its PRN, which is known at plan, so the second provider
-	// can be configured before the service account exists in the state.
-	loggedIn := base + fmt.Sprintf(`
-provider "phobos" {
-	alias                 = "sa"
-	service_account_id    = %q
-	service_account_token = %q
-}
-
-resource "phobos_project" "by_sa" {
-	provider        = phobos.sa
-	name            = "fix-sa-login-project"
-	organization_id = phobos_organization.org.id
-	depends_on      = [phobos_membership.login]
-}
-`, prnutil.TypeServiceAccount.Build(orgName, saName), token)
-
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
@@ -82,18 +67,40 @@ resource "phobos_project" "by_sa" {
 				Check:  resource.TestCheckResourceAttrSet("phobos_membership.login", "id"),
 			},
 
-			// A project created by the provider logged in as the service account.
+			// The provider's client, logged in as the service account, creates a project. The client
+			// is built as the provider's Configure builds it. A second, aliased provider block is not
+			// used: the in-process test harness serves both blocks from one provider instance.
 			{
-				Config: loggedIn,
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttrSet("phobos_project.by_sa", "id"),
-					resource.TestCheckResourceAttr("phobos_project.by_sa", "name", "fix-sa-login-project"),
-				),
+				Config: base,
+				Check: func(*terraform.State) error {
+					return testServiceAccountCreatesProject(
+						prnutil.TypeServiceAccount.Build(orgName, saName), token, orgName, "fix-sa-login-project")
+				},
 			},
 
 			// Destroy should be covered automatically by TestCase.
 		},
 	})
+}
+
+// testServiceAccountCreatesProject logs in as a service account the way the provider does and
+// creates a project in an organization. The organization's destroy removes the project.
+func testServiceAccountCreatesProject(serviceAccountID, serviceAccountToken, orgName, projectName string) error {
+	ctx := context.Background()
+	c, err := newPhobosClient(ctx, &providerData{
+		ServiceAccountID:    types.StringValue(serviceAccountID),
+		ServiceAccountToken: types.StringValue(serviceAccountToken),
+	})
+	if err != nil {
+		return fmt.Errorf("logging in as %s: %w", serviceAccountID, err)
+	}
+	if _, err := c.ProjectsClient.CreateProject(ctx, &pb.CreateProjectRequest{
+		Name:  projectName,
+		OrgId: prnutil.TypeOrganization.Build(orgName),
+	}); err != nil {
+		return fmt.Errorf("creating a project as %s: %w", serviceAccountID, err)
+	}
+	return nil
 }
 
 // testTokenIssuerAndSubject returns the iss and sub claims of a JWT, without verifying it.
