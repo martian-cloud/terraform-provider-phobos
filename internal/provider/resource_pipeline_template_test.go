@@ -140,6 +140,102 @@ func TestPipelineTemplateInvalidHCL(t *testing.T) {
 	})
 }
 
+// TestPipelineTemplateVersionInUse checks the documented versioning pattern. Bumping the version
+// of a template an enabled schedule uses replaces it, and the default destroy-then-create fails
+// on the delete and keeps the old version. One resource per version adds the new version
+// without touching the old one, which is removed once nothing uses it. The test writes out one
+// resource per version, as for_each expands it, because the SDK test harness cannot read
+// for_each instances from the state.
+func TestPipelineTemplateVersionInUse(t *testing.T) {
+	orgName := "fix-pt-inuse-org"
+	projectName := "fix-pt-inuse-project"
+	const oldAddr, newAddr = "phobos_pipeline_template.v1_0_0", "phobos_pipeline_template.v1_0_1"
+	var id, newID string
+	version := func(resourceName, semver string) string {
+		return fmt.Sprintf(`
+resource "phobos_pipeline_template" "%s" {
+	project_id       = phobos_project.p.id
+	name             = "fix-pt-inuse"
+	semantic_version = "%s"
+	hcl_data         = local.hcl
+}`, resourceName, semver)
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			// One template version, used by an enabled schedule.
+			{
+				Config: testPipelineTemplateInUseConfiguration(orgName, projectName,
+					version("v1_0_0", "1.0.0"), oldAddr+".id"),
+				Check: testCaptureAttr(oldAddr, "id", &id),
+			},
+
+			// Bumping the version in place replaces the template: the old version is deleted
+			// first, which Phobos refuses while the schedule uses it.
+			{
+				Config: testPipelineTemplateInUseConfiguration(orgName, projectName,
+					version("v1_0_0", "1.0.1"), oldAddr+".id"),
+				ExpectError: regexp.MustCompile(`Error deleting pipeline template(.|\n)*referenced by 1\s+enabled pipeline schedule`),
+			},
+
+			// The old version is still there, unchanged, and the new version is added as its
+			// own resource beside it.
+			{
+				Config: testPipelineTemplateInUseConfiguration(orgName, projectName,
+					version("v1_0_0", "1.0.0")+version("v1_0_1", "1.0.1"), oldAddr+".id"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					testCheckAttrUnchanged(oldAddr, "id", &id),
+					resource.TestCheckResourceAttr(oldAddr, "semantic_version", "1.0.0"),
+					resource.TestCheckResourceAttr(newAddr, "semantic_version", "1.0.1"),
+					testCaptureAttr(newAddr, "id", &newID),
+				),
+			},
+
+			// Move the schedule to the new version, then remove the old version, which nothing
+			// uses any more.
+			{
+				Config: testPipelineTemplateInUseConfiguration(orgName, projectName,
+					version("v1_0_0", "1.0.0")+version("v1_0_1", "1.0.1"), newAddr+".id"),
+				Check: resource.TestCheckResourceAttrPair("phobos_pipeline_schedule.ps", "pipeline_template_id",
+					newAddr, "id"),
+			},
+			{
+				Config: testPipelineTemplateInUseConfiguration(orgName, projectName,
+					version("v1_0_1", "1.0.1"), newAddr+".id"),
+				Check: testCheckAttrUnchanged(newAddr, "id", &newID),
+			},
+		},
+	})
+}
+
+// testPipelineTemplateInUseConfiguration returns a project, the given template blocks and an
+// enabled schedule that uses templateID.
+func testPipelineTemplateInUseConfiguration(orgName, projectName, templates, templateID string) string {
+	return fmt.Sprintf(`
+%s
+
+locals {
+	hcl = %q
+}
+
+resource "phobos_project" "p" {
+	name            = "%s"
+	organization_id = phobos_organization.org.id
+}
+%s
+
+resource "phobos_pipeline_schedule" "ps" {
+	project_id           = phobos_project.p.id
+	name                 = "fix-pt-inuse-schedule"
+	pipeline_template_id = %s
+	pipeline_type        = "RUNBOOK"
+	cron_expression      = "0 0 1 1 *"
+}
+`, createOrganization(orgName, "a test organization"), testPipelineTemplateHCL("hi"), projectName, templates,
+		templateID)
+}
+
 func testPipelineTemplateConfiguration(orgName, projectName, projectID, name, semver, hclData, extra string) string {
 	return fmt.Sprintf(`
 %s
