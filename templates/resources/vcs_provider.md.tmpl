@@ -1,0 +1,48 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{ tffile .ExampleFile }}
+{{- end }}
+
+## Behavior
+
+- The supported types are `GITLAB` and `GITHUB`.
+- A VCS provider belongs to an organization or to a project: set exactly one of `organization_id` and `project_id`. An organization's VCS providers are available to its projects.
+- `url` is optional. If omitted, the public URL of the provider type is used.
+- The name, type, auth type, URL and owner cannot be changed after creation. Switching `organization_id` or `project_id` between an ID and a PRN is an in-place update.
+- Removing `extra_oauth_scopes` from the configuration clears them in Phobos.
+
+## Authentication
+
+- `ACCESS_TOKEN`: set `personal_access_token`. Phobos checks the token against the VCS host when the provider is created and when the token changes, so the Phobos API must be able to reach the host.
+- `OAUTH`: set `oauth_client_id` and `oauth_client_secret` of an OAuth application on the VCS host. Phobos does not contact the host on create. After the provider is created, open the `oauth_authorization_url` attribute in a browser and authorize Phobos; until then the provider cannot be used. The URL is only returned by the create call, so it is empty after an import.
+
+The access token and the OAuth client are write-only: Phobos never returns them, so the provider cannot detect when they are changed outside Terraform.
+
+## Deletion
+
+Deleting a VCS provider is irreversible and severs the connection to the VCS host.
+
+{{ .SchemaMarkdown | trimspace }}
+
+{{- if .HasImportIDConfig }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile .ImportIDConfigFile }}
+{{- end }}
