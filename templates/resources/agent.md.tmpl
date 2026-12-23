@@ -1,0 +1,38 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{ tffile .ExampleFile }}
+{{- end }}
+
+## Behavior
+
+- An agent claims and runs the pipeline jobs of its organization. It authenticates as a service account assigned to it with `phobos_agent_service_account_assignment`.
+- This resource manages organization agents. Shared agents are not managed by this provider.
+- An agent needs at least one tag, or `run_untagged_jobs = true`. Otherwise it could never claim a job, and the plan fails.
+- Tags can be changed and cleared in place.
+- Creating, updating and deleting an agent needs the owner role in the organization.
+- The name and the organization cannot be changed after creation. Switching `organization_id` between the organization's ID and its PRN is an in-place update.
+
+{{ .SchemaMarkdown | trimspace }}
+
+{{- if .HasImportIDConfig }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile .ImportIDConfigFile }}
+{{- end }}
