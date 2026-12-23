@@ -1,0 +1,39 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{ tffile .ExampleFile }}
+{{- end }}
+
+## Behavior
+
+- An environment is a deployment target of a project, for example an AWS account.
+- Phobos creates an environment automatically on the first deployment to it. Creating an environment that already exists fails with an `AlreadyExists` error: import it instead.
+- The name and the project cannot be changed after creation. Switching `project_id` between the project's ID and its PRN is an in-place update.
+
+## Deletion
+
+Deleting an environment does not delete its deployments. If an environment protection rule matches the environment, only a caller allowed to deploy to it can delete it.
+
+{{ .SchemaMarkdown | trimspace }}
+
+{{- if .HasImportIDConfig }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile .ImportIDConfigFile }}
+{{- end }}
