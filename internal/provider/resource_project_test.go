@@ -2,6 +2,7 @@ package provider
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
@@ -73,6 +74,32 @@ resource "phobos_project" "p" {
 			},
 
 			// Destroy should be covered automatically by TestCase.
+		},
+	})
+}
+
+// TestProjectInvalidRenameKeepsProject checks that a rename to a name Phobos refuses fails at
+// plan. A rename replaces the project, so a failure at apply would delete the project first.
+func TestProjectInvalidRenameKeepsProject(t *testing.T) {
+	const addr = "phobos_project.p"
+	orgName := "fix-tpp-rename-org"
+	var id string
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testProjectConfiguration(orgName, "fix-tpp-rename", "", "phobos_organization.org.id", ""),
+				Check:  testCaptureAttr(addr, "id", &id),
+			},
+			{
+				Config:      testProjectConfiguration(orgName, "Bad_Name", "", "phobos_organization.org.id", ""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Invalid name`),
+			},
+			{
+				Config: testProjectConfiguration(orgName, "fix-tpp-rename", "", "phobos_organization.org.id", ""),
+				Check:  testCheckAttrUnchanged(addr, "id", &id),
+			},
 		},
 	})
 }

@@ -33,10 +33,11 @@ type ProjectModel struct {
 
 // Ensure provider defined types fully satisfy framework interfaces
 var (
-	_ resource.Resource                = (*projectResource)(nil)
-	_ resource.ResourceWithConfigure   = (*projectResource)(nil)
-	_ resource.ResourceWithImportState = (*projectResource)(nil)
-	_ resource.ResourceWithModifyPlan  = (*projectResource)(nil)
+	_ resource.Resource                   = (*projectResource)(nil)
+	_ resource.ResourceWithConfigure      = (*projectResource)(nil)
+	_ resource.ResourceWithImportState    = (*projectResource)(nil)
+	_ resource.ResourceWithModifyPlan     = (*projectResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*projectResource)(nil)
 )
 
 // NewProjectResource is a helper function to simplify the provider implementation.
@@ -128,6 +129,15 @@ func (t *projectResource) ModifyPlan(ctx context.Context,
 	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
 	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
+}
+
+// ValidateConfig rejects at plan time a name or description Phobos refuses at apply
+// (internal/models/project.go in phobos-api). A rename replaces the project, and a failed
+// create after the delete would leave nothing of it. A value unknown until apply is not checked.
+func (t *projectResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	validateNameAndDescription(ctx, req.Config, &resp.Diagnostics)
 }
 
 func (t *projectResource) Create(ctx context.Context,

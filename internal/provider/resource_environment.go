@@ -29,10 +29,11 @@ type EnvironmentModel struct {
 
 // Ensure provider defined types fully satisfy framework interfaces
 var (
-	_ resource.Resource                = (*environmentResource)(nil)
-	_ resource.ResourceWithConfigure   = (*environmentResource)(nil)
-	_ resource.ResourceWithImportState = (*environmentResource)(nil)
-	_ resource.ResourceWithModifyPlan  = (*environmentResource)(nil)
+	_ resource.Resource                   = (*environmentResource)(nil)
+	_ resource.ResourceWithConfigure      = (*environmentResource)(nil)
+	_ resource.ResourceWithImportState    = (*environmentResource)(nil)
+	_ resource.ResourceWithModifyPlan     = (*environmentResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*environmentResource)(nil)
 )
 
 // NewEnvironmentResource is a helper function to simplify the provider implementation.
@@ -113,6 +114,16 @@ func (t *environmentResource) ModifyPlan(ctx context.Context,
 	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
 	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
+}
+
+// ValidateConfig rejects at plan time a name or description Phobos refuses at apply
+// (internal/models/environment.go in phobos-api). A rename replaces the environment, and a
+// failed create after the delete would leave no environment. A value unknown until apply is
+// not checked.
+func (t *environmentResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	validateNameAndDescription(ctx, req.Config, &resp.Diagnostics)
 }
 
 func (t *environmentResource) Create(ctx context.Context,

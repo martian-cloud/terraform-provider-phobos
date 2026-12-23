@@ -244,14 +244,11 @@ func validateVCSProvider(config VCSProviderModel) []attributeError {
 		errs = append(errs, attributeError{path.Root(attribute), summary, detail})
 	}
 
-	if isKnownValue(config.Name) && !phobosNameRegex.MatchString(config.Name.ValueString()) {
-		add("name", "Invalid VCS provider name", fmt.Sprintf("%q is not a valid name. A name may contain only "+
-			"lowercase letters, digits, - and _, cannot start or end with - or _, and is at most 64 characters.",
-			config.Name.ValueString()))
+	if problem := phobosNameProblem(config.Name); problem != "" {
+		add("name", "Invalid name", problem)
 	}
-	if isKnownValue(config.Description) && len(config.Description.ValueString()) > phobosMaxDescriptionLength {
-		add("description", "Description too long",
-			fmt.Sprintf("Phobos accepts a description of at most %d characters.", phobosMaxDescriptionLength))
+	if problem := phobosDescriptionProblem(config.Description); problem != "" {
+		add("description", "Invalid description", problem)
 	}
 
 	// Phobos has no global VCS providers, so exactly one owner is required.
