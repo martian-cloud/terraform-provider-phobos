@@ -140,10 +140,8 @@ func (t *pluginResource) ValidateConfig(ctx context.Context,
 // validatePlugin returns the rule violations in a plugin configuration.
 func validatePlugin(config PluginModel) []attributeError {
 	var errs []attributeError
-	if isKnownValue(config.Name) && !phobosNameRegex.MatchString(config.Name.ValueString()) {
-		errs = append(errs, attributeError{path.Root("name"), "Invalid plugin name",
-			fmt.Sprintf("%q is not a valid name. A name may contain only lowercase letters, digits, - and _, "+
-				"cannot start or end with - or _, and is at most 64 characters.", config.Name.ValueString())})
+	if problem := phobosNameProblem(config.Name); problem != "" {
+		errs = append(errs, attributeError{path.Root("name"), "Invalid name", problem})
 	}
 	if isKnownValue(config.RepositoryURL) && config.RepositoryURL.ValueString() != "" {
 		if _, err := url.ParseRequestURI(config.RepositoryURL.ValueString()); err != nil {

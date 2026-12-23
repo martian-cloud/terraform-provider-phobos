@@ -25,9 +25,6 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// maxScheduleDescriptionLength is the longest description Phobos accepts (models.go).
-const maxScheduleDescriptionLength = 100
-
 // minimumCronInterval is the shortest average interval between runs Phobos accepts for a
 // cron schedule (pipeline_schedule.go).
 const minimumCronInterval = 15 * time.Minute
@@ -257,15 +254,8 @@ func (t *pipelineScheduleResource) ValidateConfig(ctx context.Context,
 func validatePipelineSchedule(ctx context.Context, cfg PipelineScheduleModel, now time.Time) diag.Diagnostics {
 	var diags diag.Diagnostics
 
-	if isKnownValue(cfg.Name) && !phobosNameRegex.MatchString(cfg.Name.ValueString()) {
-		diags.AddAttributeError(path.Root("name"), "Invalid pipeline schedule name",
-			fmt.Sprintf("%q must be 1 to 64 lowercase letters, digits, - or _, and start and end with a letter or digit.",
-				cfg.Name.ValueString()))
-	}
-	if isKnownValue(cfg.Description) && len(cfg.Description.ValueString()) > maxScheduleDescriptionLength {
-		diags.AddAttributeError(path.Root("description"), "Description too long",
-			fmt.Sprintf("The description must be at most %d characters.", maxScheduleDescriptionLength))
-	}
+	validatePhobosName(cfg.Name, path.Root("name"), &diags)
+	validatePhobosDescription(cfg.Description, path.Root("description"), &diags)
 
 	// The environment is required for a deployment and not allowed for a runbook.
 	if isKnownValue(cfg.PipelineType) && !cfg.EnvironmentName.IsUnknown() {

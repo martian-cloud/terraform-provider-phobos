@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -191,11 +190,7 @@ func (t *approvalRuleResource) ValidateConfig(ctx context.Context,
 
 	validateScopeReferences(config.OrganizationID, config.ProjectID, true, &resp.Diagnostics)
 	validatePhobosName(config.Name, path.Root("name"), &resp.Diagnostics)
-
-	if isKnownValue(config.Description) && len(config.Description.ValueString()) > phobosMaxDescriptionLength {
-		resp.Diagnostics.AddAttributeError(path.Root("description"), "Invalid description",
-			fmt.Sprintf("The description cannot be longer than %d characters.", phobosMaxDescriptionLength))
-	}
+	validatePhobosDescription(config.Description, path.Root("description"), &resp.Diagnostics)
 
 	if config.ApprovalsRequired.IsNull() || config.ApprovalsRequired.IsUnknown() {
 		return
@@ -220,17 +215,6 @@ func (t *approvalRuleResource) ValidateConfig(ctx context.Context,
 		resp.Diagnostics.AddAttributeError(path.Root("approvals_required"), "Invalid approvals_required",
 			"Without teams, approvals_required cannot be more than the number of users and service accounts.")
 	}
-}
-
-// validatePhobosName rejects at plan time a name Phobos would refuse. A value unknown until
-// apply is not checked.
-func validatePhobosName(name types.String, p path.Path, diags *diag.Diagnostics) {
-	if !isKnownValue(name) || phobosNameRegex.MatchString(name.ValueString()) {
-		return
-	}
-	diags.AddAttributeError(p, "Invalid name",
-		fmt.Sprintf("%q is not a valid name: use lowercase letters, digits, - and _, up to 64 characters, "+
-			"starting and ending with a letter or a digit.", name.ValueString()))
 }
 
 // ModifyPlan forces a replacement only when the scope moves to a different object. A switch

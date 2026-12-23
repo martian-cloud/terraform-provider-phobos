@@ -26,9 +26,10 @@ type OrganizationModel struct {
 
 // Ensure provider defined types fully satisfy framework interfaces
 var (
-	_ resource.Resource                = (*organizationResource)(nil)
-	_ resource.ResourceWithConfigure   = (*organizationResource)(nil)
-	_ resource.ResourceWithImportState = (*organizationResource)(nil)
+	_ resource.Resource                   = (*organizationResource)(nil)
+	_ resource.ResourceWithConfigure      = (*organizationResource)(nil)
+	_ resource.ResourceWithImportState    = (*organizationResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*organizationResource)(nil)
 )
 
 // NewOrganizationResource is a helper function to simplify the provider implementation.
@@ -93,6 +94,16 @@ func (t *organizationResource) Configure(_ context.Context,
 		return
 	}
 	t.client = req.ProviderData.(*client.Client)
+}
+
+// ValidateConfig rejects at plan time a name or description Phobos refuses at apply
+// (internal/models/organization.go in phobos-api). A rename replaces the organization, and a
+// failed create after the delete would leave nothing of it. A value unknown until apply is not
+// checked.
+func (t *organizationResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	validateNameAndDescription(ctx, req.Config, &resp.Diagnostics)
 }
 
 func (t *organizationResource) Create(ctx context.Context,

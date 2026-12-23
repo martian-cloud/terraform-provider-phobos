@@ -172,11 +172,7 @@ func (t *pipelineTemplateResource) ValidateConfig(ctx context.Context,
 		return
 	}
 
-	if isKnownValue(cfg.Name) && !phobosNameRegex.MatchString(cfg.Name.ValueString()) {
-		resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid pipeline template name",
-			fmt.Sprintf("%q must be 1 to 64 lowercase letters, digits, - or _, and start and end with a letter or digit.",
-				cfg.Name.ValueString()))
-	}
+	validatePhobosName(cfg.Name, path.Root("name"), &resp.Diagnostics)
 	if isKnownValue(cfg.SemanticVersion) {
 		if err := checkStrictSemver(cfg.SemanticVersion.ValueString()); err != nil {
 			resp.Diagnostics.AddAttributeError(path.Root("semantic_version"), "Invalid semantic version", err.Error())

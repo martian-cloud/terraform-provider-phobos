@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -146,11 +145,7 @@ func (t *releaseLifecycleResource) ValidateConfig(ctx context.Context,
 			"Set exactly one of organization_id (an organization release lifecycle) and project_id "+
 				"(a project release lifecycle).")
 	}
-	if isKnownValue(cfg.Name) && !phobosNameRegex.MatchString(cfg.Name.ValueString()) {
-		resp.Diagnostics.AddAttributeError(path.Root("name"), "Invalid release lifecycle name",
-			fmt.Sprintf("%q must be 1 to 64 lowercase letters, digits, - or _, and start and end with a letter or digit.",
-				cfg.Name.ValueString()))
-	}
+	validatePhobosName(cfg.Name, path.Root("name"), &resp.Diagnostics)
 	if isKnownValue(cfg.HCLData) {
 		if _, _, err := config.NewLifecycleTemplate(bytes.NewReader([]byte(cfg.HCLData.ValueString())),
 			validationContextBuilder); err != nil {

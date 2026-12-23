@@ -183,10 +183,11 @@ func (t *serviceAccountResource) ModifyPlan(ctx context.Context,
 	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
 }
 
-// ValidateConfig rejects at plan time what Phobos refuses at apply: both organization_id and
-// project_id set, and trust policies Phobos does not accept (internal/models/serviceaccount.go
-// in phobos-api). A failed create after a replacement's delete would leave no service account.
-// A value unknown until apply is not checked.
+// ValidateConfig rejects at plan time what Phobos refuses at apply: an invalid name or
+// description, both organization_id and project_id set, and trust policies Phobos does not
+// accept (internal/models/serviceaccount.go in phobos-api). A failed create after a
+// replacement's delete would leave no service account. A value unknown until apply is not
+// checked.
 func (t *serviceAccountResource) ValidateConfig(ctx context.Context,
 	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
 ) {
@@ -198,6 +199,8 @@ func (t *serviceAccountResource) ValidateConfig(ctx context.Context,
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	validateNameAndDescription(ctx, req.Config, &resp.Diagnostics)
 
 	if isKnownValue(organizationID) && isKnownValue(projectID) {
 		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Conflicting service account scope",

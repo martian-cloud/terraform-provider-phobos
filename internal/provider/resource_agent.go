@@ -169,9 +169,10 @@ func (t *agentResource) ModifyPlan(ctx context.Context,
 }
 
 // ValidateConfig rejects at plan time what Phobos refuses at apply (internal/models/agent.go in
-// phobos-api): an agent that could never claim a job (no tags and run_untagged_jobs not true),
-// too many or too long tags, and a negative job limit. A failed create after a replacement's
-// delete would leave no agent. A value unknown until apply is not checked.
+// phobos-api): an invalid name or description, an agent that could never claim a job (no tags
+// and run_untagged_jobs not true), too many or too long tags, and a negative job limit. A
+// failed create after a replacement's delete would leave no agent. A value unknown until apply
+// is not checked.
 func (t *agentResource) ValidateConfig(ctx context.Context,
 	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
 ) {
@@ -180,6 +181,9 @@ func (t *agentResource) ValidateConfig(ctx context.Context,
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	validatePhobosName(config.Name, path.Root("name"), &resp.Diagnostics)
+	validatePhobosDescription(config.Description, path.Root("description"), &resp.Diagnostics)
 
 	if !config.JobLimit.IsUnknown() && !config.JobLimit.IsNull() {
 		if v := config.JobLimit.ValueInt64(); v < 0 || v > math.MaxInt32 {
