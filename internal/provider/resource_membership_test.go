@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
+	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
 )
 
 func TestMembership(t *testing.T) {
@@ -21,6 +22,10 @@ func TestMembership(t *testing.T) {
 	projectName := "tpb-membership-project"
 	otherProjectName := "tpb-membership-other"
 	resourceName := "phobos_membership.m"
+	saName := "tpb-membership-sa"
+	saPRN := prnutil.TypeServiceAccount.Build(orgName, saName)
+	saResourceName := "phobos_membership.sa"
+	var saMembershipID string
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -78,6 +83,36 @@ func TestMembership(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					testCheckAttrChanged(resourceName, "id", &id),
 					resource.TestCheckResourceAttrPair(resourceName, "project_id", "phobos_project.other", "id"),
+				),
+			},
+
+			// An organization membership for a service account, by its PRN: what an agent's
+			// service account needs to claim the organization's jobs.
+			{
+				Config: testMembershipConfiguration(orgName, projectName, otherProjectName,
+					`"prn:role:developer"`, "phobos_project.other.id") +
+					testMembershipServiceAccountConfiguration(testPrincipalPRN),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttrSet(saResourceName, "id"),
+					resource.TestCheckResourceAttr(saResourceName, "service_account_id", saPRN),
+					resource.TestCheckResourceAttr(saResourceName, "role_id", "prn:role:developer"),
+					resource.TestCheckResourceAttrPair(saResourceName, "organization_id", "phobos_organization.org", "id"),
+					resource.TestCheckNoResourceAttr(saResourceName, "project_id"),
+					resource.TestCheckNoResourceAttr(saResourceName, "user_id"),
+					resource.TestCheckNoResourceAttr(saResourceName, "team_id"),
+					testCaptureAttr(saResourceName, "id", &saMembershipID),
+				),
+			},
+
+			// Switch service_account_id to the service account's ID: updated in place.
+			{
+				Config: testMembershipConfiguration(orgName, projectName, otherProjectName,
+					`"prn:role:developer"`, "phobos_project.other.id") +
+					testMembershipServiceAccountConfiguration("phobos_service_account.principal.id"),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					testCheckAttrUnchanged(saResourceName, "id", &saMembershipID),
+					resource.TestCheckResourceAttrPair(saResourceName, "service_account_id",
+						"phobos_service_account.principal", "id"),
 				),
 			},
 
@@ -145,6 +180,18 @@ resource "phobos_membership" "global" {
 			},
 		},
 	})
+}
+
+// testMembershipServiceAccountConfiguration returns an organization service account and an
+// organization membership for it, naming it by serviceAccountID.
+func testMembershipServiceAccountConfiguration(serviceAccountID string) string {
+	return testPrincipalServiceAccount("tpb-membership-sa") + fmt.Sprintf(`
+resource "phobos_membership" "sa" {
+	service_account_id = %s
+	role_id            = "prn:role:developer"
+	organization_id    = phobos_organization.org.id
+}
+`, serviceAccountID)
 }
 
 func testMembershipConfiguration(orgName, projectName, otherProjectName, roleID, projectID string) string {
