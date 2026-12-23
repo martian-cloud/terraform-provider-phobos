@@ -115,4 +115,4 @@ require (
 tool github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs
 
 // Local phobos-api with the gRPC changes the provider needs, until they are merged and released.
-replace gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api => /home/pkwasnik/development/martian-cloud/martian-cloud/oxford/phobos/infor-phobos-api/oss
+replace gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api => ../../oxford/phobos/infor-phobos-api/oss
