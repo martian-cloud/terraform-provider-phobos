@@ -75,6 +75,6 @@ Arguments that refer to another Phobos resource, such as `organization_id` or `p
 
 - `host` (String) This is the hostname for the Phobos API (e.g. https://phobos.example.com).
 - `service_account_id` (String) A Service account ID (PRN or GID) to use for authenticating with the Phobos API.
-- `service_account_token` (String) A Service account token to use for authenticating with the Phobos API.
-- `static_token` (String) A static token to use to authenticate with the Phobos API.
+- `service_account_token` (String, Sensitive) A Service account token to use for authenticating with the Phobos API.
+- `static_token` (String, Sensitive) A static token to use to authenticate with the Phobos API.
 - `tls_skip_verify` (Boolean) Skip TLS certificate verification when connecting to the Phobos API. For development use only.

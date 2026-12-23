@@ -135,9 +135,11 @@ func (t *vcsProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"url": schema.StringAttribute{
 				MarkdownDescription: "The URL of the VCS host, without a trailing slash. Defaults to the " +
-					"public URL of the provider type.",
+					"public URL of the provider type. Removing it from the configuration keeps the current URL; " +
+					"changing it replaces the VCS provider.",
 				Description: "The URL of the VCS host, without a trailing slash. Defaults to the " +
-					"public URL of the provider type.",
+					"public URL of the provider type. Removing it from the configuration keeps the current URL; " +
+					"changing it replaces the VCS provider.",
 				Optional: true,
 				// Phobos sets the type's public URL when none is given.
 				Computed: true,

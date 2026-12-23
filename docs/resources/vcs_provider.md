@@ -93,7 +93,7 @@ Deleting a VCS provider is irreversible and severs the connection to the VCS hos
 - `organization_id` (String) The ID or PRN of the organization that owns the VCS provider. Set either `organization_id` or `project_id`.
 - `personal_access_token` (String, Sensitive) The access token for the `ACCESS_TOKEN` type. Write-only: Phobos never returns it.
 - `project_id` (String) The ID or PRN of the project that owns the VCS provider. Set either `organization_id` or `project_id`.
-- `url` (String) The URL of the VCS host, without a trailing slash. Defaults to the public URL of the provider type.
+- `url` (String) The URL of the VCS host, without a trailing slash. Defaults to the public URL of the provider type. Removing it from the configuration keeps the current URL; changing it replaces the VCS provider.
 
 ### Read-Only
 

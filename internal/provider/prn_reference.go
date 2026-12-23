@@ -25,7 +25,7 @@ import (
 //
 //   - stored: the value currently in state (what the caller wrote: a PRN or a GID).
 //   - apiGID: the object's Global ID from the API response.
-//   - apiPRN: the object's PRN from the API response (its own Metadata.Trn, or the
+//   - apiPRN: the object's PRN from the API response (its own Metadata.Prn, or the
 //     parent path built into an organization or project PRN). May be empty if not available.
 //
 // A stored Global ID matches when it equals apiGID. A stored PRN matches when it
