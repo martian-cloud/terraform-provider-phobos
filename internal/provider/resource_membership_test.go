@@ -216,8 +216,9 @@ resource "phobos_membership" "m" {
 `, createOrganization(orgName, "a test organization"), projectName, otherProjectName, roleID, projectID)
 }
 
-// TestMembershipValidateConfig checks the principal and scope rules at plan time. Values
-// unknown until apply are not checked.
+// TestMembershipValidateConfig checks the principal and scope rules at plan time, and the
+// service account's scope when it and the scope are PRNs. Values unknown until apply, and
+// Global IDs, are not checked.
 func TestMembershipValidateConfig(t *testing.T) {
 	ctx := context.Background()
 	r := &membershipResource{}
@@ -240,6 +241,28 @@ func TestMembershipValidateConfig(t *testing.T) {
 		{"organization and project", map[string]any{"user_id": "u", "organization_id": "o", "project_id": "p"}, "project_id"},
 		{"unknown principal", map[string]any{"user_id": unknown, "team_id": "t"}, ""},
 		{"unknown scope", map[string]any{"user_id": "u", "organization_id": unknown, "project_id": "p"}, ""},
+		{"organization service account in its organization", map[string]any{
+			"service_account_id": "prn:service_account:o/sa", "organization_id": "prn:organization:o"}, ""},
+		{"organization service account in a project of its organization", map[string]any{
+			"service_account_id": "prn:service_account:o/sa", "project_id": "prn:project:o/p"}, ""},
+		{"project service account in its project", map[string]any{
+			"service_account_id": "prn:service_account:o/p/sa", "project_id": "prn:project:o/p"}, ""},
+		{"global service account in an organization", map[string]any{
+			"service_account_id": "prn:service_account:sa", "organization_id": "prn:organization:o"}, "service_account_id"},
+		{"service account of another organization", map[string]any{
+			"service_account_id": "prn:service_account:x/sa", "organization_id": "prn:organization:o"}, "service_account_id"},
+		{"project service account in an organization", map[string]any{
+			"service_account_id": "prn:service_account:o/p/sa", "organization_id": "prn:organization:o"}, "service_account_id"},
+		{"service account of another project", map[string]any{
+			"service_account_id": "prn:service_account:o/q/sa", "project_id": "prn:project:o/p"}, "service_account_id"},
+		{"organization service account in a global membership", map[string]any{
+			"service_account_id": "prn:service_account:o/sa"}, "service_account_id"},
+		{"scope as a Global ID", map[string]any{
+			"service_account_id": "prn:service_account:x/sa", "organization_id": "T1JHQU5J"}, ""},
+		{"service account as a Global ID", map[string]any{
+			"service_account_id": "U0VSVklDRQ", "organization_id": "prn:organization:o"}, ""},
+		{"unknown service account", map[string]any{
+			"service_account_id": unknown, "organization_id": "prn:organization:o"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vals := map[string]tftypes.Value{}

@@ -259,3 +259,33 @@ func TestValidateScope(t *testing.T) {
 		})
 	}
 }
+
+func TestServiceAccountScopeProblem(t *testing.T) {
+	for _, tc := range []struct {
+		name, serviceAccount string
+		scope                []string
+		want                 string
+	}{
+		{"global object, global service account", "prn:service_account:sa", nil, ""},
+		{"global object, organization service account", "prn:service_account:o/sa", nil, "takes only a global service account"},
+		{"organization, its service account", "prn:service_account:o/sa", []string{"o"}, ""},
+		{"organization, global service account", "prn:service_account:sa", []string{"o"}, "global service account"},
+		{"organization, other organization", "prn:service_account:x/sa", []string{"o"}, `belongs to organization "x"`},
+		{"organization, project service account", "prn:service_account:o/p/sa", []string{"o"}, "project service account"},
+		{"project, organization service account", "prn:service_account:o/sa", []string{"o", "p"}, ""},
+		{"project, its service account", "prn:service_account:o/p/sa", []string{"o", "p"}, ""},
+		{"project, other project", "prn:service_account:o/q/sa", []string{"o", "p"}, `belongs to project "q"`},
+		{"project, other organization", "prn:service_account:x/sa", []string{"o", "p"}, `belongs to organization "x"`},
+		{"project, global service account", "prn:service_account:sa", []string{"o", "p"}, "global service account"},
+		{"service account GID", "U0VSVklDRQ", []string{"o"}, ""},
+		{"wrong PRN type", "prn:team:sa", []string{"o"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := serviceAccountScopeProblem(tc.serviceAccount, tc.scope, "the object")
+			if (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) {
+				t.Fatalf("serviceAccountScopeProblem(%q, %v) = %q, want one containing %q",
+					tc.serviceAccount, tc.scope, got, tc.want)
+			}
+		})
+	}
+}

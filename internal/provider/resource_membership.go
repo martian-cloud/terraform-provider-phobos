@@ -158,6 +158,29 @@ func (t *membershipResource) ModifyPlan(ctx context.Context,
 	}
 }
 
+// membershipScope returns the scope path of a membership and a name for it, when it can tell
+// without the API: no organization_id and project_id (global), or one of them as a PRN.
+func membershipScope(organizationID, projectID types.String) (scope []string, object string, ok bool) {
+	switch {
+	case !organizationID.IsNull() && !projectID.IsNull():
+		return nil, "", false
+	case !projectID.IsNull():
+		p, err := prnutil.TypeProject.Parse(projectID.ValueString())
+		if !prnutil.IsPRN(projectID.ValueString()) || err != nil {
+			return nil, "", false
+		}
+		return p.PathParts(), "the project " + projectID.ValueString(), true
+	case !organizationID.IsNull():
+		o, err := prnutil.TypeOrganization.Parse(organizationID.ValueString())
+		if !prnutil.IsPRN(organizationID.ValueString()) || err != nil {
+			return nil, "", false
+		}
+		return o.PathParts(), "the organization " + organizationID.ValueString(), true
+	default:
+		return nil, "a global membership", true
+	}
+}
+
 // refreshOptional is keepOrRefreshResolve for an optional reference: no value in the API
 // response means none in state.
 func (t *membershipResource) refreshOptional(ctx context.Context, stored types.String,
@@ -170,7 +193,10 @@ func (t *membershipResource) refreshOptional(ctx context.Context, stored types.S
 }
 
 // ValidateConfig rejects at plan time what CreateMembership refuses: anything but exactly one
-// principal, and both organization_id and project_id. A value unknown until apply is not checked.
+// principal, both organization_id and project_id, and a service account of another scope when
+// the service account and the scope are PRNs. A replacement deletes the old membership first, so
+// a refusal at apply would leave the member without access. Global IDs, and values unknown
+// until apply, are left to the API.
 func (t *membershipResource) ValidateConfig(ctx context.Context,
 	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
 ) {
@@ -197,6 +223,15 @@ func (t *membershipResource) ValidateConfig(ctx context.Context,
 
 	validateScope(config.OrganizationID, config.ProjectID, false, &resp.Diagnostics)
 
+	if !isKnownValue(config.ServiceAccountID) || config.OrganizationID.IsUnknown() || config.ProjectID.IsUnknown() {
+		return
+	}
+	if scope, object, ok := membershipScope(config.OrganizationID, config.ProjectID); ok {
+		if problem := serviceAccountScopeProblem(config.ServiceAccountID.ValueString(), scope, object); problem != "" {
+			resp.Diagnostics.AddAttributeError(path.Root("service_account_id"),
+				"Service account cannot be a member of this scope", problem)
+		}
+	}
 }
 
 func (t *membershipResource) Create(ctx context.Context,

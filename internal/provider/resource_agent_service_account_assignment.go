@@ -110,36 +110,18 @@ func (t *agentServiceAccountAssignmentResource) ModifyPlan(ctx context.Context,
 // prn:agent:<org>/<name> (an organization agent) or prn:agent:<name> (a shared agent), and
 // prn:service_account:[<org>[/<project>]/]<name>.
 func agentServiceAccountScopeProblem(agentRef, serviceAccountRef string) string {
-	if !prnutil.IsPRN(agentRef) || !prnutil.IsPRN(serviceAccountRef) {
+	if !prnutil.IsPRN(agentRef) {
 		return ""
 	}
 	agent, err := prnutil.TypeAgent.Parse(agentRef)
 	if err != nil {
 		return ""
 	}
-	serviceAccount, err := prnutil.TypeServiceAccount.Parse(serviceAccountRef)
-	if err != nil {
-		return ""
+	parts := agent.PathParts()
+	if len(parts) == 1 {
+		return serviceAccountScopeProblem(serviceAccountRef, nil, "the shared agent "+agentRef)
 	}
-	agentParts, serviceAccountParts := agent.PathParts(), serviceAccount.PathParts()
-
-	if len(agentParts) == 1 {
-		if len(serviceAccountParts) != 1 {
-			return fmt.Sprintf("%s is a shared agent, which takes only a global service account.", agentRef)
-		}
-		return ""
-	}
-	switch len(serviceAccountParts) {
-	case 1:
-		return fmt.Sprintf("%s is a global service account, which cannot be assigned to an organization agent.", serviceAccountRef)
-	case 3:
-		return fmt.Sprintf("%s is a project service account, which cannot be assigned to an organization agent.", serviceAccountRef)
-	}
-	if serviceAccountParts[0] != agentParts[0] {
-		return fmt.Sprintf("%s belongs to organization %q, but the agent %s belongs to organization %q.",
-			serviceAccountRef, serviceAccountParts[0], agentRef, agentParts[0])
-	}
-	return ""
+	return serviceAccountScopeProblem(serviceAccountRef, parts[:1], "the organization agent "+agentRef)
 }
 
 // resolveIDs turns an agent and service account input (each a PRN or a Global ID) into their
