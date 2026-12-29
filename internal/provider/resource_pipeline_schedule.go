@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -423,6 +424,12 @@ func (t *pipelineScheduleResource) Create(ctx context.Context,
 				Enabled: new(false),
 			})
 		if err != nil {
+			// Delete the schedule just created, so an enabled schedule is not left behind
+			// outside the state and a corrected apply can create it again.
+			if _, dErr := t.client.PipelineSchedulesClient.DeletePipelineSchedule(ctx,
+				&pb.DeletePipelineScheduleRequest{Id: created.Metadata.Id}); dErr != nil {
+				err = errors.Join(err, fmt.Errorf("deleting the pipeline schedule %s: %w", created.Metadata.Id, dErr))
+			}
 			resp.Diagnostics.AddError(
 				"Error disabling pipeline schedule",
 				err.Error(),

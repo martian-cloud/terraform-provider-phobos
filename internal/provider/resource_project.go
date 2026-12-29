@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -205,6 +206,12 @@ func (t *projectResource) Create(ctx context.Context,
 				PipelineTokenSubClaimExpression: new(v),
 			})
 		if err != nil {
+			// Delete the project just created, so it is not left behind outside the state and a
+			// corrected apply can create it again.
+			if _, dErr := t.client.ProjectsClient.DeleteProject(ctx,
+				&pb.DeleteProjectRequest{Id: created.Metadata.Id}); dErr != nil {
+				err = errors.Join(err, fmt.Errorf("deleting the project %s: %w", created.Metadata.Id, dErr))
+			}
 			resp.Diagnostics.AddError(
 				"Error setting the project's pipeline token sub claim expression",
 				err.Error(),
