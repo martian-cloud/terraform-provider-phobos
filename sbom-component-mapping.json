@@ -1,17 +1,42 @@
 {
+  "github.com/Masterminds/semver/v3": {
+    "supplier": {
+      "name": "Masterminds"
+    }
+  },
+  "github.com/agext/levenshtein": {
+    "supplier": {
+      "name": "ALRUX Inc."
+    }
+  },
   "github.com/apparentlymart/go-textseg/v15": {
     "supplier": {
       "name": "Martin Atkins"
     }
   },
-  "github.com/asaskevich/govalidator": {
+  "github.com/avast/retry-go/v4": {
     "supplier": {
-      "name": "Alex Saskevich"
+      "name": "Avast"
     }
   },
   "github.com/aws/smithy-go": {
     "supplier": {
       "name": "Amazon Web Services"
+    }
+  },
+  "github.com/cespare/xxhash/v2": {
+    "supplier": {
+      "name": "Caleb Spare"
+    }
+  },
+  "github.com/clipperhouse/displaywidth": {
+    "supplier": {
+      "name": "Matt Sherman"
+    }
+  },
+  "github.com/clipperhouse/uax29/v2": {
+    "supplier": {
+      "name": "Matt Sherman"
     }
   },
   "github.com/davecgh/go-spew": {
@@ -24,12 +49,12 @@
       "name": "Fatih Arslan"
     }
   },
-  "github.com/go-ozzo/ozzo-validation/v4": {
+  "github.com/golang/protobuf": {
     "supplier": {
-      "name": "Ozzo Framework"
+      "name": "Google"
     }
   },
-  "github.com/golang/protobuf": {
+  "github.com/google/go-cmp": {
     "supplier": {
       "name": "Google"
     }
@@ -39,7 +64,17 @@
       "name": "Google"
     }
   },
+  "github.com/hashicorp/cronexpr": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
   "github.com/hashicorp/errwrap": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/go-argmapper": {
     "supplier": {
       "name": "HashiCorp"
     }
@@ -69,11 +104,6 @@
       "name": "HashiCorp"
     }
   },
-  "github.com/hashicorp/go-slug": {
-    "supplier": {
-      "name": "HashiCorp"
-    }
-  },
   "github.com/hashicorp/go-uuid": {
     "supplier": {
       "name": "HashiCorp"
@@ -84,7 +114,32 @@
       "name": "HashiCorp"
     }
   },
+  "github.com/hashicorp/hc-install": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/hcl/v2": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/opaqueany": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/protostructure": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
   "github.com/hashicorp/terraform-plugin-framework": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/terraform-plugin-framework-validators": {
     "supplier": {
       "name": "HashiCorp"
     }
@@ -114,9 +169,9 @@
       "name": "HashiCorp"
     }
   },
-  "github.com/klauspost/compress": {
+  "github.com/iancoleman/strcase": {
     "supplier": {
-      "name": "Klaus Post"
+      "name": "Ian Coleman"
     }
   },
   "github.com/mattn/go-colorable": {
@@ -129,7 +184,22 @@
       "name": "mattn"
     }
   },
+  "github.com/mattn/go-runewidth": {
+    "supplier": {
+      "name": "mattn"
+    }
+  },
+  "github.com/mitchellh/go-homedir": {
+    "supplier": {
+      "name": "Mitchell Hashimoto"
+    }
+  },
   "github.com/mitchellh/go-testing-interface": {
+    "supplier": {
+      "name": "Mitchell Hashimoto"
+    }
+  },
+  "github.com/mitchellh/go-wordwrap": {
     "supplier": {
       "name": "Mitchell Hashimoto"
     }
@@ -137,6 +207,26 @@
   "github.com/oklog/run": {
     "supplier": {
       "name": "OK Log"
+    }
+  },
+  "github.com/olekukonko/cat": {
+    "supplier": {
+      "name": "Oleku Konko"
+    }
+  },
+  "github.com/olekukonko/errors": {
+    "supplier": {
+      "name": "Oleku Konko"
+    }
+  },
+  "github.com/olekukonko/ll": {
+    "supplier": {
+      "name": "Oleku Konko"
+    }
+  },
+  "github.com/olekukonko/tablewriter": {
+    "supplier": {
+      "name": "Oleku Konko"
     }
   },
   "github.com/pmezard/go-difflib": {
@@ -147,6 +237,11 @@
   "github.com/qiangxue/go-env": {
     "supplier": {
       "name": "Qiang Xue"
+    }
+  },
+  "github.com/stretchr/objx": {
+    "supplier": {
+      "name": "Stretchr, Inc."
     }
   },
   "github.com/stretchr/testify": {
@@ -169,17 +264,42 @@
       "name": "zclconf"
     }
   },
+  "github.com/zclconf/go-cty-yaml": {
+    "supplier": {
+      "name": "zclconf"
+    }
+  },
   "gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api": {
     "supplier": {
       "name": "Infor"
     }
   },
-  "golang.org/x/net": {
+  "gitlab.com/infor-cloud/martian-cloud/phobos/phobos-plugin-sdk": {
+    "supplier": {
+      "name": "Infor"
+    }
+  },
+  "gitlab.com/infor-cloud/martian-cloud/tharsis/tharsis-api": {
+    "supplier": {
+      "name": "Infor"
+    }
+  },
+  "go.opentelemetry.io/otel": {
+    "supplier": {
+      "name": "OpenTelemetry"
+    }
+  },
+  "go.opentelemetry.io/otel/trace": {
+    "supplier": {
+      "name": "OpenTelemetry"
+    }
+  },
+  "golang.org/x/mod": {
     "supplier": {
       "name": "Google"
     }
   },
-  "golang.org/x/oauth2": {
+  "golang.org/x/net": {
     "supplier": {
       "name": "Google"
     }
