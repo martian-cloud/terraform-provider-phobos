@@ -93,9 +93,21 @@ func testErrorPaths(diags diag.Diagnostics) string {
 	return strings.Join(paths, ",")
 }
 
-// TestAttributeValidators checks the attribute validators: names and descriptions, and enums. A value unknown until apply, or null, is not checked.
+// TestAttributeValidators checks the attribute validators: names and descriptions, enums and
+// labels. A value unknown until apply, or null, is not checked.
 func TestAttributeValidators(t *testing.T) {
 	str := types.StringValue
+	labels := func(kv ...string) types.Map {
+		m := map[string]attr.Value{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = str(kv[i+1])
+		}
+		return types.MapValueMust(types.StringType, m)
+	}
+	tooManyLabels := map[string]attr.Value{}
+	for _, k := range strings.Split("a b c d e f g h i j k", " ") {
+		tooManyLabels[k] = str("v")
+	}
 
 	// Every resource with a name, a description, a variable key or an environment name takes
 	// the Phobos name and description rules.
@@ -194,6 +206,14 @@ func TestAttributeValidators(t *testing.T) {
 		{"bound claims type GLOB", &serviceAccountResource{}, []string{"oidc_trust_policies", "bound_claims_type"}, str("GLOB"), false},
 		{"bound claims type invalid", &serviceAccountResource{}, []string{"oidc_trust_policies", "bound_claims_type"}, str("REGEX"), true},
 		{"enum unknown", &vcsProviderResource{}, []string{"type"}, types.StringUnknown(), false},
+		{"labels valid", &pipelineTemplateResource{}, []string{"labels"}, labels("team", "Platform Team", "tier", "a-1_b"), false},
+		{"labels empty", &pipelineTemplateResource{}, []string{"labels"}, labels(), false},
+		{"labels too many", &pipelineTemplateResource{}, []string{"labels"}, types.MapValueMust(types.StringType, tooManyLabels), true},
+		{"label key uppercase", &pipelineTemplateResource{}, []string{"labels"}, labels("Team", "x"), true},
+		{"label value empty", &pipelineTemplateResource{}, []string{"labels"}, labels("team", ""), true},
+		{"label value with a dot", &pipelineTemplateResource{}, []string{"labels"}, labels("team", "a.b"), true},
+		{"label value 256 characters", &pipelineTemplateResource{}, []string{"labels"}, labels("team", strings.Repeat("v", 256)), true},
+		{"labels unknown", &pipelineTemplateResource{}, []string{"labels"}, types.MapUnknown(types.StringType), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if diags := testAttributeValidators(t, tc.r, tc.value, tc.attr...); diags.HasError() != tc.wantErr {

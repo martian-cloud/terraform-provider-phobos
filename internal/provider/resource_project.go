@@ -2,6 +2,8 @@ package provider
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -23,6 +25,10 @@ import (
 // has no custom pipeline token sub claim expression.
 const defaultPipelineTokenSubClaimExpression = "${project_prn}"
 
+// pipelineTokenSubClaimExpressionMaxLength is the longest pipeline token sub claim expression
+// Phobos accepts (phobos-api internal/models/project.go).
+const pipelineTokenSubClaimExpressionMaxLength = 256
+
 // ProjectModel is the model for a project.
 // Fields intentionally omitted: CreatedBy.
 type ProjectModel struct {
@@ -35,10 +41,11 @@ type ProjectModel struct {
 
 // Ensure provider defined types fully satisfy framework interfaces
 var (
-	_ resource.Resource                = (*projectResource)(nil)
-	_ resource.ResourceWithConfigure   = (*projectResource)(nil)
-	_ resource.ResourceWithImportState = (*projectResource)(nil)
-	_ resource.ResourceWithModifyPlan  = (*projectResource)(nil)
+	_ resource.Resource                   = (*projectResource)(nil)
+	_ resource.ResourceWithConfigure      = (*projectResource)(nil)
+	_ resource.ResourceWithImportState    = (*projectResource)(nil)
+	_ resource.ResourceWithModifyPlan     = (*projectResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*projectResource)(nil)
 )
 
 // NewProjectResource is a helper function to simplify the provider implementation.
@@ -136,6 +143,35 @@ func (t *projectResource) ModifyPlan(ctx context.Context,
 	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
 	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
+}
+
+// ValidateConfig rejects at plan time a pipeline token sub claim expression Phobos refuses at
+// apply (internal/models/project.go in phobos-api): longer than 256 characters, or neither
+// equal to ${project_prn} nor starting with ${project_prn}/. Phobos also evaluates the HCL
+// expression, which is left to the API. A value unknown until apply is not checked.
+func (t *projectResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	var config ProjectModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !isKnownValue(config.PipelineTokenSubClaimExpression) {
+		return
+	}
+	v := config.PipelineTokenSubClaimExpression.ValueString()
+	if len(v) > pipelineTokenSubClaimExpressionMaxLength {
+		resp.Diagnostics.AddAttributeError(path.Root("pipeline_token_sub_claim_expression"),
+			"Invalid pipeline token sub claim expression",
+			fmt.Sprintf("The expression cannot be longer than %d characters.", pipelineTokenSubClaimExpressionMaxLength))
+	}
+	if v != defaultPipelineTokenSubClaimExpression && !strings.HasPrefix(v, defaultPipelineTokenSubClaimExpression+"/") {
+		resp.Diagnostics.AddAttributeError(path.Root("pipeline_token_sub_claim_expression"),
+			"Invalid pipeline token sub claim expression",
+			fmt.Sprintf("The expression must equal %[1]s or start with %[1]s/. In a Terraform string, write $%[1]s.",
+				defaultPipelineTokenSubClaimExpression))
+	}
 }
 
 func (t *projectResource) Create(ctx context.Context,

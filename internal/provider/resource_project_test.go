@@ -3,8 +3,10 @@ package provider
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
 
@@ -115,4 +117,36 @@ resource "phobos_project" "p" {
 	%s
 }
 `, createOrganization(orgName, "a test organization"), name, description, organizationID, extra)
+}
+
+// TestProjectValidateConfig checks the pipeline token sub claim expression rules at plan time.
+// A value unknown until apply is not checked.
+func TestProjectValidateConfig(t *testing.T) {
+	s := types.StringValue
+	model := func(expression types.String) ProjectModel {
+		return ProjectModel{ID: types.StringNull(), Name: s("p"), Description: s(""), OrganizationID: s("o"),
+			PipelineTokenSubClaimExpression: expression}
+	}
+	for _, tc := range []struct {
+		name       string
+		expression types.String
+		want       string // attribute paths with an error
+	}{
+		{"default", s("${project_prn}"), ""},
+		{"with a suffix", s("${project_prn}/${pipeline_type}"), ""},
+		{"256 characters", s("${project_prn}/" + strings.Repeat("x", 256-len("${project_prn}/"))), ""},
+		{"257 characters", s("${project_prn}/" + strings.Repeat("x", 257-len("${project_prn}/"))), "pipeline_token_sub_claim_expression"},
+		{"no project PRN", s("${pipeline_type}"), "pipeline_token_sub_claim_expression"},
+		{"project PRN not first", s("x/${project_prn}"), "pipeline_token_sub_claim_expression"},
+		{"suffix without a slash", s("${project_prn}-x"), "pipeline_token_sub_claim_expression"},
+		{"empty", s(""), "pipeline_token_sub_claim_expression"},
+		{"null", types.StringNull(), ""},
+		{"unknown", types.StringUnknown(), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := testErrorPaths(testValidateConfig(t, &projectResource{}, model(tc.expression))); got != tc.want {
+				t.Fatalf("errors on %q, want %q", got, tc.want)
+			}
+		})
+	}
 }

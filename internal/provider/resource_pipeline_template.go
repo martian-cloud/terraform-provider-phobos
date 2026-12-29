@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -36,6 +38,14 @@ const pipelineTemplateUploadedStatus = "uploaded"
 
 // defaultVisibility is the visibility Phobos gives a pipeline template created without one.
 const defaultVisibility = "PROJECT"
+
+// maxPipelineTemplateLabels is the most labels Phobos accepts on a pipeline template
+// (phobos-api internal/models/models.go).
+const maxPipelineTemplateLabels = 10
+
+// labelValueRegex is the rule Phobos applies to a label value (phobos-api
+// internal/models/models.go). A label key follows phobosNameRegex.
+var labelValueRegex = regexp.MustCompile(`^[a-zA-Z0-9\-_ ]{1,255}$`)
 
 // uploadChunkSize is the size of each chunk streamed to an upload RPC, as the Phobos CLI uses.
 const uploadChunkSize = 1024 * 1024
@@ -152,6 +162,12 @@ func (t *pipelineTemplateResource) Schema(_ context.Context, _ resource.SchemaRe
 				Computed:            true,
 				// Removing the labels from the configuration plans an empty map, so the update clears them.
 				Default: mapdefault.StaticValue(types.MapValueMust(types.StringType, map[string]attr.Value{})),
+				Validators: []validator.Map{
+					mapvalidator.SizeAtMost(maxPipelineTemplateLabels),
+					mapvalidator.KeysAre(stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage)),
+					mapvalidator.ValueStringsAre(stringvalidator.RegexMatches(labelValueRegex,
+						"must contain only letters, digits, -, _ and spaces, and be 1 to 255 characters long")),
+				},
 			},
 		},
 	}
