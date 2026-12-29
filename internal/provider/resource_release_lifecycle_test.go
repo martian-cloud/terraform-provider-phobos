@@ -159,7 +159,6 @@ func TestReleaseLifecycleValidateConfig(t *testing.T) {
 		{"neither", null, null, str("l1"), valid, true},
 		{"organization unknown", unknown, null, str("l1"), valid, false},
 		{"project unknown", null, unknown, str("l1"), valid, false},
-		{"invalid name", org, null, str("L1"), valid, true},
 		{"empty stage", org, null, str("l1"), str(`stage "dev" {}`), true},
 		{"unclosed block", org, null, str("l1"), str(`stage "dev" {`), true},
 		{"unknown attribute", org, null, str("l1"), str("foo = 1\n"), true},

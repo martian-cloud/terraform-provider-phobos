@@ -94,7 +94,7 @@ func TestProjectInvalidRenameKeepsProject(t *testing.T) {
 			{
 				Config:      testProjectConfiguration(orgName, "Bad_Name", "", "phobos_organization.org.id", ""),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`Invalid name`),
+				ExpectError: regexp.MustCompile(`must contain only lowercase letters`),
 			},
 			{
 				Config: testProjectConfiguration(orgName, "fix-tpp-rename", "", "phobos_organization.org.id", ""),

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -11,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
@@ -58,20 +60,6 @@ func (t *environmentRuleResource) Metadata(_ context.Context,
 	resp.TypeName = "phobos_environment_rule"
 }
 
-// environmentRuleSetAttribute returns the schema of one of the rule's lists of references.
-func environmentRuleSetAttribute(description string) schema.SetAttribute {
-	return schema.SetAttribute{
-		ElementType:         types.StringType,
-		MarkdownDescription: description,
-		Description:         description,
-		Optional:            true,
-		Computed:            true,
-		// Updated in place. Without a Default, removing the set from the configuration would
-		// plan the prior set and leave it in Phobos.
-		Default: setdefault.StaticValue(types.SetValueMust(types.StringType, []attr.Value{})),
-	}
-}
-
 func (t *environmentRuleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	description := "Defines and manages an environment protection rule, which names the users, teams, service " +
 		"accounts, roles and release lifecycles allowed to deploy to an environment."
@@ -92,7 +80,7 @@ func (t *environmentRuleResource) Schema(_ context.Context, _ resource.SchemaReq
 			"organization_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the organization, for an organization rule, which applies to " +
 					"the environments of that name in every project of the organization. " +
-					"Exactly one of `organization_id` and `project_id` must be set.",
+					"Exactly one of organization_id and project_id must be set.",
 				Description: "The ID or PRN of the organization, for an organization rule, which applies to " +
 					"the environments of that name in every project of the organization. " +
 					"Exactly one of organization_id and project_id must be set.",
@@ -102,7 +90,7 @@ func (t *environmentRuleResource) Schema(_ context.Context, _ resource.SchemaReq
 			},
 			"project_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the project, for a project rule. " +
-					"Exactly one of `organization_id` and `project_id` must be set.",
+					"Exactly one of organization_id and project_id must be set.",
 				Description: "The ID or PRN of the project, for a project rule. " +
 					"Exactly one of organization_id and project_id must be set.",
 				Optional: true,
@@ -117,6 +105,9 @@ func (t *environmentRuleResource) Schema(_ context.Context, _ resource.SchemaReq
 				Required: true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
 				},
 			},
 			"user_ids": environmentRuleSetAttribute(
@@ -143,41 +134,6 @@ func (t *environmentRuleResource) Configure(_ context.Context,
 	t.client = req.ProviderData.(*client.Client)
 }
 
-// ValidateConfig rejects at plan time a rule Phobos would refuse at apply: no scope or two, an
-// invalid environment name, and a rule that allows nobody. A replacement deletes the old rule
-// first, so a refusal at apply would leave the environment unprotected. A value unknown until
-// apply is not checked.
-func (t *environmentRuleResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
-) {
-	var config EnvironmentRuleModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	validateScopeReferences(config.OrganizationID, config.ProjectID, true, &resp.Diagnostics)
-	validatePhobosName(config.EnvironmentName, path.Root("environment_name"), &resp.Diagnostics)
-
-	// Unset sets mean none (their defaults).
-	total := 0
-	for _, s := range t.sets(&config) {
-		if s.IsUnknown() {
-			return
-		}
-		total += len(s.Elements())
-	}
-	if total == 0 {
-		resp.Diagnostics.AddAttributeError(path.Root("user_ids"), "Environment protection rule allows nobody",
-			"Set at least one of user_ids, team_ids, service_account_ids, role_ids and release_lifecycle_ids.")
-	}
-}
-
-// sets returns the rule's lists of references.
-func (t *environmentRuleResource) sets(m *EnvironmentRuleModel) []types.Set {
-	return []types.Set{m.UserIDs, m.TeamIDs, m.ServiceAccountIDs, m.RoleIDs, m.ReleaseLifecycleIDs}
-}
-
 // ModifyPlan forces a replacement only when the scope moves to a different object. A switch
 // between an ID and a PRN of the same organization or project is an in-place update.
 func (t *environmentRuleResource) ModifyPlan(ctx context.Context,
@@ -185,6 +141,20 @@ func (t *environmentRuleResource) ModifyPlan(ctx context.Context,
 ) {
 	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
 	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
+}
+
+// environmentRuleSetAttribute returns the schema of one of the rule's lists of references.
+func environmentRuleSetAttribute(description string) schema.SetAttribute {
+	return schema.SetAttribute{
+		ElementType:         types.StringType,
+		MarkdownDescription: description,
+		Description:         description,
+		Optional:            true,
+		Computed:            true,
+		// Updated in place. Without a Default, removing the set from the configuration would
+		// plan the prior set and leave it in Phobos.
+		Default: setdefault.StaticValue(types.SetValueMust(types.StringType, []attr.Value{})),
+	}
 }
 
 // environmentRuleLists holds the rule's lists of references as sent to the API.
@@ -205,6 +175,39 @@ func (t *environmentRuleResource) lists(ctx context.Context, m *EnvironmentRuleM
 		diags.Append(d...)
 	}
 	return l, diags
+}
+
+// sets returns the rule's lists of references.
+func (t *environmentRuleResource) sets(m *EnvironmentRuleModel) []types.Set {
+	return []types.Set{m.UserIDs, m.TeamIDs, m.ServiceAccountIDs, m.RoleIDs, m.ReleaseLifecycleIDs}
+}
+
+// ValidateConfig rejects at plan time a rule Phobos would refuse at apply: no scope or two, and a
+// rule that allows nobody. A replacement deletes the old rule first, so a refusal at apply would
+// leave the environment unprotected. A value unknown until apply is not checked.
+func (t *environmentRuleResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	var config EnvironmentRuleModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	validateScope(config.OrganizationID, config.ProjectID, true, &resp.Diagnostics)
+
+	// Unset sets mean none (their defaults).
+	total := 0
+	for _, s := range t.sets(&config) {
+		if s.IsUnknown() {
+			return
+		}
+		total += len(s.Elements())
+	}
+	if total == 0 {
+		resp.Diagnostics.AddAttributeError(path.Root("user_ids"), "Environment protection rule allows nobody",
+			"Set at least one of user_ids, team_ids, service_account_ids, role_ids and release_lifecycle_ids.")
+	}
 }
 
 func (t *environmentRuleResource) Create(ctx context.Context,
@@ -247,7 +250,7 @@ func (t *environmentRuleResource) Create(ctx context.Context,
 		return
 	}
 
-	resp.Diagnostics.Append(t.keepPlanned(ctx, created, &rule)...)
+	resp.Diagnostics.Append(t.copyEnvironmentRuleKeepingPlanned(ctx, created, &rule)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -353,7 +356,7 @@ func (t *environmentRuleResource) Update(ctx context.Context,
 		return
 	}
 
-	resp.Diagnostics.Append(t.keepPlanned(ctx, updated, &plan)...)
+	resp.Diagnostics.Append(t.copyEnvironmentRuleKeepingPlanned(ctx, updated, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -393,10 +396,10 @@ func (t *environmentRuleResource) ImportState(ctx context.Context,
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// keepPlanned copies a rule returned by Create or Update into the plan. The API acted on the
-// planned references, so their planned form is kept; organization_id and project_id are not
-// Computed, so they stay exactly as planned.
-func (t *environmentRuleResource) keepPlanned(ctx context.Context, src *pb.EnvironmentRule,
+// copyEnvironmentRuleKeepingPlanned copies a rule returned by Create or Update into the plan. The
+// API acted on the planned references, so their planned form is kept; organization_id and
+// project_id are not Computed, so they stay exactly as planned.
+func (t *environmentRuleResource) copyEnvironmentRuleKeepingPlanned(ctx context.Context, src *pb.EnvironmentRule,
 	dest *EnvironmentRuleModel,
 ) diag.Diagnostics {
 	var diags, d diag.Diagnostics

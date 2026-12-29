@@ -3,12 +3,14 @@ package provider
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	pb "gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/protos/gen"
@@ -26,10 +28,9 @@ type OrganizationModel struct {
 
 // Ensure provider defined types fully satisfy framework interfaces
 var (
-	_ resource.Resource                   = (*organizationResource)(nil)
-	_ resource.ResourceWithConfigure      = (*organizationResource)(nil)
-	_ resource.ResourceWithImportState    = (*organizationResource)(nil)
-	_ resource.ResourceWithValidateConfig = (*organizationResource)(nil)
+	_ resource.Resource                = (*organizationResource)(nil)
+	_ resource.ResourceWithConfigure   = (*organizationResource)(nil)
+	_ resource.ResourceWithImportState = (*organizationResource)(nil)
 )
 
 // NewOrganizationResource is a helper function to simplify the provider implementation.
@@ -71,6 +72,9 @@ func (t *organizationResource) Schema(_ context.Context, _ resource.SchemaReques
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "A description of the organization.",
@@ -81,6 +85,9 @@ func (t *organizationResource) Schema(_ context.Context, _ resource.SchemaReques
 				// prior value and leave it in Phobos. "" is what Phobos stores when none is set.
 				Default: stringdefault.StaticString(""),
 				// Can be updated in place, so no RequiresReplace plan modifier.
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(phobosMaxDescriptionLength),
+				},
 			},
 		},
 	}
@@ -94,16 +101,6 @@ func (t *organizationResource) Configure(_ context.Context,
 		return
 	}
 	t.client = req.ProviderData.(*client.Client)
-}
-
-// ValidateConfig rejects at plan time a name or description Phobos refuses at apply
-// (internal/models/organization.go in phobos-api). A rename replaces the organization, and a
-// failed create after the delete would leave nothing of it. A value unknown until apply is not
-// checked.
-func (t *organizationResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
-) {
-	validateNameAndDescription(ctx, req.Config, &resp.Diagnostics)
 }
 
 func (t *organizationResource) Create(ctx context.Context,

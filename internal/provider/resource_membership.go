@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 
-	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -85,24 +84,24 @@ func (t *membershipResource) Schema(_ context.Context, _ resource.SchemaRequest,
 				},
 			},
 			"role_id": schema.StringAttribute{
-				MarkdownDescription: "The ID or PRN of the role, for example `prn:role:developer`.",
+				MarkdownDescription: "The ID or PRN of the role, for example prn:role:developer.",
 				Description:         "The ID or PRN of the role, for example prn:role:developer.",
 				Required:            true,
 				// Can be updated in place, so no RequiresReplace plan modifier.
 			},
 			"user_id": schema.StringAttribute{
-				MarkdownDescription: "The ID or PRN of the user, for example `prn:user:<username>`. " +
-					"Exactly one of `user_id`, `team_id` and `service_account_id` must be set.",
-				Description: "The ID or PRN of the user, for example prn:user:<username>. " +
+				MarkdownDescription: "The ID or PRN of the user, for example prn:user:jdoe. " +
+					"Exactly one of user_id, team_id and service_account_id must be set.",
+				Description: "The ID or PRN of the user, for example prn:user:jdoe. " +
 					"Exactly one of user_id, team_id and service_account_id must be set.",
 				Optional: true,
 				// The API cannot change the member. ModifyPlan forces a replacement when it moves
 				// to a different object.
 			},
 			"team_id": schema.StringAttribute{
-				MarkdownDescription: "The ID or PRN of the team, for example `prn:team:<name>`. " +
-					"Exactly one of `user_id`, `team_id` and `service_account_id` must be set.",
-				Description: "The ID or PRN of the team, for example prn:team:<name>. " +
+				MarkdownDescription: "The ID or PRN of the team, for example prn:team:developers. " +
+					"Exactly one of user_id, team_id and service_account_id must be set.",
+				Description: "The ID or PRN of the team, for example prn:team:developers. " +
 					"Exactly one of user_id, team_id and service_account_id must be set.",
 				Optional: true,
 				// The API cannot change the member. ModifyPlan forces a replacement when it moves
@@ -110,7 +109,7 @@ func (t *membershipResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			},
 			"service_account_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the service account. " +
-					"Exactly one of `user_id`, `team_id` and `service_account_id` must be set.",
+					"Exactly one of user_id, team_id and service_account_id must be set.",
 				Description: "The ID or PRN of the service account. " +
 					"Exactly one of user_id, team_id and service_account_id must be set.",
 				Optional: true,
@@ -119,7 +118,7 @@ func (t *membershipResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			},
 			"organization_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the organization, for an organization membership. " +
-					"Conflicts with `project_id`. With neither set, the membership is global.",
+					"Conflicts with project_id. With neither set, the membership is global.",
 				Description: "The ID or PRN of the organization, for an organization membership. " +
 					"Conflicts with project_id. With neither set, the membership is global.",
 				Optional: true,
@@ -128,7 +127,7 @@ func (t *membershipResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			},
 			"project_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the project, for a project membership. " +
-					"Conflicts with `organization_id`. With neither set, the membership is global.",
+					"Conflicts with organization_id. With neither set, the membership is global.",
 				Description: "The ID or PRN of the project, for a project membership. " +
 					"Conflicts with organization_id. With neither set, the membership is global.",
 				Optional: true,
@@ -147,6 +146,27 @@ func (t *membershipResource) Configure(_ context.Context,
 		return
 	}
 	t.client = req.ProviderData.(*client.Client)
+}
+
+// ModifyPlan forces a replacement only when the member or the scope moves to a different
+// object. A switch between an ID and a PRN of the same object is an in-place update.
+func (t *membershipResource) ModifyPlan(ctx context.Context,
+	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
+) {
+	for _, r := range membershipReferences {
+		requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root(r.attr), r.t)
+	}
+}
+
+// refreshOptional is keepOrRefreshResolve for an optional reference: no value in the API
+// response means none in state.
+func (t *membershipResource) refreshOptional(ctx context.Context, stored types.String,
+	apiGID *string, typ prnutil.Type,
+) types.String {
+	if apiGID == nil {
+		return types.StringNull()
+	}
+	return keepOrRefreshResolve(ctx, t.client, stored, *apiGID, typ)
 }
 
 // ValidateConfig rejects at plan time what CreateMembership refuses: anything but exactly one
@@ -175,34 +195,8 @@ func (t *membershipResource) ValidateConfig(ctx context.Context,
 			"Exactly one of user_id, team_id and service_account_id must be set.")
 	}
 
-	validateScopeReferences(config.OrganizationID, config.ProjectID, false, &resp.Diagnostics)
-}
+	validateScope(config.OrganizationID, config.ProjectID, false, &resp.Diagnostics)
 
-// validateScopeReferences checks the scope of an object that takes an optional organization_id
-// and project_id: at most one of them, and at least one when requireOne is set (the object has
-// no global scope). A value unknown until apply is not checked.
-func validateScopeReferences(organizationID, projectID types.String, requireOne bool, diags *diag.Diagnostics) {
-	if organizationID.IsUnknown() || projectID.IsUnknown() {
-		return
-	}
-	switch {
-	case !organizationID.IsNull() && !projectID.IsNull():
-		diags.AddAttributeError(path.Root("project_id"), "Conflicting scope",
-			"Only one of organization_id and project_id may be set.")
-	case requireOne && organizationID.IsNull() && projectID.IsNull():
-		diags.AddAttributeError(path.Root("organization_id"), "Missing scope",
-			"One of organization_id and project_id must be set.")
-	}
-}
-
-// ModifyPlan forces a replacement only when the member or the scope moves to a different
-// object. A switch between an ID and a PRN of the same object is an in-place update.
-func (t *membershipResource) ModifyPlan(ctx context.Context,
-	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
-) {
-	for _, r := range membershipReferences {
-		requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root(r.attr), r.t)
-	}
 }
 
 func (t *membershipResource) Create(ctx context.Context,
@@ -243,7 +237,9 @@ func (t *membershipResource) Create(ctx context.Context,
 		return
 	}
 
-	t.keepPlannedReferences(created, &membership)
+	planned := membership
+	t.copyMembership(created, &membership)
+	t.keepPlannedReferences(planned, created, &membership)
 	resp.Diagnostics.Append(resp.State.Set(ctx, membership)...)
 }
 
@@ -276,7 +272,7 @@ func (t *membershipResource) Read(ctx context.Context,
 	// Read keeps or refreshes the stored form of each reference, Create and Update keep the
 	// planned value. The response carries only Global IDs, except for the scope, whose PRN is
 	// the parent of the membership's own PRN.
-	state.ID = types.StringValue(found.Metadata.Id)
+	t.copyMembership(found, &state)
 	state.RoleID = keepOrRefreshResolve(ctx, t.client, state.RoleID, found.RoleId, prnutil.TypeRole)
 	state.UserID = t.refreshOptional(ctx, state.UserID, found.UserId, prnutil.TypeUser)
 	state.TeamID = t.refreshOptional(ctx, state.TeamID, found.TeamId, prnutil.TypeTeam)
@@ -298,17 +294,6 @@ func (t *membershipResource) Read(ctx context.Context,
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-}
-
-// refreshOptional is keepOrRefreshResolve for an optional reference: no value in the API
-// response means none in state.
-func (t *membershipResource) refreshOptional(ctx context.Context, stored types.String,
-	apiGID *string, typ prnutil.Type,
-) types.String {
-	if apiGID == nil {
-		return types.StringNull()
-	}
-	return keepOrRefreshResolve(ctx, t.client, stored, *apiGID, typ)
 }
 
 func (t *membershipResource) Update(ctx context.Context,
@@ -336,7 +321,9 @@ func (t *membershipResource) Update(ctx context.Context,
 		return
 	}
 
-	t.keepPlannedReferences(updated, &plan)
+	planned := plan
+	t.copyMembership(updated, &plan)
+	t.keepPlannedReferences(planned, updated, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -373,10 +360,21 @@ func (t *membershipResource) ImportState(ctx context.Context,
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// keepPlannedReferences copies a membership returned by Create or Update into the plan. The
-// API acted on the planned references, so their planned form is kept. The optional ones are
-// not Computed: an unset one stays null, whatever the API returns for it.
-func (t *membershipResource) keepPlannedReferences(src *pb.Membership, dest *MembershipModel) {
+// copyMembership copies the contents of a membership returned by Phobos into a Terraform plan
+// or state. Every other attribute is a reference, set by the callers: Read keeps or refreshes
+// the stored form, Create and Update keep the planned value.
+func (t *membershipResource) copyMembership(src *pb.Membership, dest *MembershipModel) {
 	dest.ID = types.StringValue(src.Metadata.Id)
-	dest.RoleID = keepPlanned(dest.RoleID, src.RoleId)
+}
+
+// keepPlannedReferences sets the references after Create or Update. The API acted on the
+// planned references, so their planned form is kept. The optional ones are not Computed: an
+// unset one stays null.
+func (t *membershipResource) keepPlannedReferences(planned MembershipModel, src *pb.Membership, dest *MembershipModel) {
+	dest.RoleID = keepPlanned(planned.RoleID, src.RoleId)
+	dest.UserID = keepPlanned(planned.UserID, src.GetUserId())
+	dest.TeamID = keepPlanned(planned.TeamID, src.GetTeamId())
+	dest.ServiceAccountID = keepPlanned(planned.ServiceAccountID, src.GetServiceAccountId())
+	dest.OrganizationID = keepPlanned(planned.OrganizationID, src.GetOrganizationId())
+	dest.ProjectID = keepPlanned(planned.ProjectID, src.GetProjectId())
 }

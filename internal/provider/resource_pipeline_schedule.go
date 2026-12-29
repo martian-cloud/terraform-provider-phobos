@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/cronexpr"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -16,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
@@ -119,6 +121,9 @@ func (t *pipelineScheduleResource) Schema(_ context.Context, _ resource.SchemaRe
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "A description of the pipeline schedule, at most 100 characters.",
@@ -128,6 +133,9 @@ func (t *pipelineScheduleResource) Schema(_ context.Context, _ resource.SchemaRe
 				// Without a Default, removing the description from the configuration would plan the
 				// prior value and leave it in Phobos. "" is what Phobos stores when none is set.
 				Default: stringdefault.StaticString(""),
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(phobosMaxDescriptionLength),
+				},
 			},
 			"pipeline_template_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the versioned pipeline template the scheduled pipelines run.",
@@ -136,26 +144,29 @@ func (t *pipelineScheduleResource) Schema(_ context.Context, _ resource.SchemaRe
 				// Can be updated in place, so no replacement.
 			},
 			"pipeline_type": schema.StringAttribute{
-				MarkdownDescription: "The type of the scheduled pipelines: `RUNBOOK` or `DEPLOYMENT`.",
+				MarkdownDescription: "The type of the scheduled pipelines: RUNBOOK or DEPLOYMENT.",
 				Description:         "The type of the scheduled pipelines: RUNBOOK or DEPLOYMENT.",
 				Required:            true,
+				Validators: []validator.String{
+					stringvalidator.OneOf(pb.PipelineType_RUNBOOK.String(), pb.PipelineType_DEPLOYMENT.String()),
+				},
 			},
 			"environment_name": schema.StringAttribute{
-				MarkdownDescription: "The environment a `DEPLOYMENT` pipeline deploys to. Required for `DEPLOYMENT`, " +
-					"not allowed for `RUNBOOK`.",
+				MarkdownDescription: "The environment a DEPLOYMENT pipeline deploys to. Required for DEPLOYMENT, " +
+					"not allowed for RUNBOOK.",
 				Description: "The environment a DEPLOYMENT pipeline deploys to. Required for DEPLOYMENT, " +
 					"not allowed for RUNBOOK.",
 				Optional: true,
 			},
 			"cron_expression": schema.StringAttribute{
 				MarkdownDescription: "The cron expression of a recurring schedule, with at least 15 minutes between runs " +
-					"on average. Set exactly one of `cron_expression` and `scheduled_at`.",
+					"on average. Set exactly one of cron_expression and scheduled_at.",
 				Description: "The cron expression of a recurring schedule, with at least 15 minutes between runs " +
 					"on average. Set exactly one of cron_expression and scheduled_at.",
 				Optional: true,
 			},
 			"cron_timezone": schema.StringAttribute{
-				MarkdownDescription: "The IANA time zone of `cron_expression`, for example `Europe/Warsaw`. " +
+				MarkdownDescription: "The IANA time zone of cron_expression, for example Europe/Warsaw. " +
 					"Phobos uses UTC when it is not set.",
 				Description: "The IANA time zone of cron_expression, for example Europe/Warsaw. " +
 					"Phobos uses UTC when it is not set.",
@@ -163,7 +174,7 @@ func (t *pipelineScheduleResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"scheduled_at": schema.StringAttribute{
 				MarkdownDescription: "The RFC 3339 date and time of a one-time schedule, for example " +
-					"`2030-01-01T09:00:00Z`. Set exactly one of `cron_expression` and `scheduled_at`.",
+					"2030-01-01T09:00:00Z. Set exactly one of cron_expression and scheduled_at.",
 				Description: "The RFC 3339 date and time of a one-time schedule, for example " +
 					"2030-01-01T09:00:00Z. Set exactly one of cron_expression and scheduled_at.",
 				Optional: true,
@@ -195,24 +206,27 @@ func (t *pipelineScheduleResource) Schema(_ context.Context, _ resource.SchemaRe
 							Required:            true,
 						},
 						"category": schema.StringAttribute{
-							MarkdownDescription: "Whether the variable is an HCL variable of the pipeline template (`HCL`) " +
-								"or an environment variable of the pipeline (`ENVIRONMENT`).",
+							MarkdownDescription: "Whether the variable is an HCL variable of the pipeline template (HCL) " +
+								"or an environment variable of the pipeline (ENVIRONMENT).",
 							Description: "Whether the variable is an HCL variable of the pipeline template (HCL) " +
 								"or an environment variable of the pipeline (ENVIRONMENT).",
 							Required: true,
+							Validators: []validator.String{
+								stringvalidator.OneOf(pb.PipelineScheduleVariableCategory_HCL.String(), pb.PipelineScheduleVariableCategory_ENVIRONMENT.String()),
+							},
 						},
 					},
 				},
 			},
 			"enabled": schema.BoolAttribute{
-				MarkdownDescription: "Whether the schedule creates pipelines. Defaults to `true`.",
+				MarkdownDescription: "Whether the schedule creates pipelines. Defaults to true.",
 				Description:         "Whether the schedule creates pipelines. Defaults to true.",
 				Optional:            true,
 				Computed:            true,
 				Default:             booldefault.StaticBool(true),
 			},
 			"status": schema.StringAttribute{
-				MarkdownDescription: "`SCHEDULED`, or `COMPLETED` once a one-time schedule has run. " +
+				MarkdownDescription: "SCHEDULED, or COMPLETED once a one-time schedule has run. " +
 					"Phobos refuses any change to a completed schedule.",
 				Description: "SCHEDULED, or COMPLETED once a one-time schedule has run. " +
 					"Phobos refuses any change to a completed schedule.",
@@ -235,28 +249,17 @@ func (t *pipelineScheduleResource) Configure(_ context.Context,
 	t.client = req.ProviderData.(*client.Client)
 }
 
-// ValidateConfig rejects at plan time what Phobos would refuse at apply, with the rules of its
-// pipeline schedule model. Otherwise a replacement would delete the old schedule before the
-// create fails. A value unknown until apply is not checked.
-func (t *pipelineScheduleResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+// ModifyPlan forces a replacement only when project_id moves to a different object.
+func (t *pipelineScheduleResource) ModifyPlan(ctx context.Context,
+	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
-	var cfg PipelineScheduleModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	resp.Diagnostics.Append(validatePipelineSchedule(ctx, cfg, time.Now())...)
+	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
 }
 
-// validatePipelineSchedule applies the rules of Phobos's pipeline schedule model to a
-// configuration. now is the time the cron interval is measured from.
-func validatePipelineSchedule(ctx context.Context, cfg PipelineScheduleModel, now time.Time) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	validatePhobosName(cfg.Name, path.Root("name"), &diags)
-	validatePhobosDescription(cfg.Description, path.Root("description"), &diags)
-
+// validatePipelineSchedule applies the rules of Phobos's pipeline schedule model that span
+// several attributes, or need the time. now is the time the cron interval is measured from.
+// The enums are checked by their attribute validators.
+func validatePipelineSchedule(cfg PipelineScheduleModel, now time.Time, diags *diag.Diagnostics) {
 	// The environment is required for a deployment and not allowed for a runbook.
 	if isKnownValue(cfg.PipelineType) && !cfg.EnvironmentName.IsUnknown() {
 		switch cfg.PipelineType.ValueString() {
@@ -270,9 +273,6 @@ func validatePipelineSchedule(ctx context.Context, cfg PipelineScheduleModel, no
 				diags.AddAttributeError(path.Root("environment_name"), "Unexpected environment name",
 					"A RUNBOOK schedule must not set environment_name.")
 			}
-		default:
-			diags.AddAttributeError(path.Root("pipeline_type"), "Invalid pipeline type",
-				fmt.Sprintf("%q is not RUNBOOK or DEPLOYMENT.", cfg.PipelineType.ValueString()))
 		}
 	}
 
@@ -303,21 +303,6 @@ func validatePipelineSchedule(ctx context.Context, cfg PipelineScheduleModel, no
 				fmt.Sprintf("%q is not an RFC 3339 date and time such as 2030-01-01T09:00:00Z.", cfg.ScheduledAt.ValueString()))
 		}
 	}
-
-	if !cfg.Variables.IsNull() && !cfg.Variables.IsUnknown() {
-		var variables []PipelineScheduleVariableModel
-		diags.Append(cfg.Variables.ElementsAs(ctx, &variables, false)...)
-		for _, v := range variables {
-			if !isKnownValue(v.Category) {
-				continue
-			}
-			if _, ok := pb.PipelineScheduleVariableCategory_value[v.Category.ValueString()]; !ok {
-				diags.AddAttributeError(path.Root("variables"), "Invalid variable category",
-					fmt.Sprintf("%q is not HCL or ENVIRONMENT.", v.Category.ValueString()))
-			}
-		}
-	}
-	return diags
 }
 
 // checkCronExpression applies Phobos's cron rules: the expression parses, and its runs over
@@ -344,11 +329,43 @@ func checkCronExpression(expression string, now time.Time) error {
 	return nil
 }
 
-// ModifyPlan forces a replacement only when project_id moves to a different object.
-func (t *pipelineScheduleResource) ModifyPlan(ctx context.Context,
-	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
+// keepEnabledIfCompleted returns the enabled value to store after a read: the API's, unless the
+// schedule has completed, which disables it, and a known value is stored.
+func keepEnabledIfCompleted(stored types.Bool, found *pb.PipelineSchedule) types.Bool {
+	if found.Status == pb.PipelineScheduleStatus_COMPLETED && !stored.IsNull() && !stored.IsUnknown() {
+		return stored
+	}
+	return types.BoolValue(found.Enabled)
+}
+
+// keepOrRefreshTime returns the scheduled_at value to store after a read. The stored text is
+// kept while it names the same second as the API's time, so a configured offset such as
+// +01:00 is not rewritten to UTC. Phobos keeps whole seconds only.
+func keepOrRefreshTime(stored types.String, api *timestamppb.Timestamp) types.String {
+	if api == nil {
+		return types.StringNull()
+	}
+	apiTime := api.AsTime().Truncate(time.Second)
+	if isKnownValue(stored) {
+		if t, err := time.Parse(time.RFC3339, stored.ValueString()); err == nil && t.Truncate(time.Second).Equal(apiTime) {
+			return stored
+		}
+	}
+	return types.StringValue(apiTime.UTC().Format(time.RFC3339))
+}
+
+// ValidateConfig rejects at plan time what Phobos would refuse at apply, with the rules of its
+// pipeline schedule model. Otherwise a replacement would delete the old schedule before the
+// create fails. A value unknown until apply is not checked.
+func (t *pipelineScheduleResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
 ) {
-	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
+	var cfg PipelineScheduleModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	validatePipelineSchedule(cfg, time.Now(), &resp.Diagnostics)
 }
 
 func (t *pipelineScheduleResource) Create(ctx context.Context,
@@ -414,9 +431,12 @@ func (t *pipelineScheduleResource) Create(ctx context.Context,
 		}
 	}
 
+	plannedProjectID, plannedPipelineTemplateID := schedule.ProjectID, schedule.PipelineTemplateID
 	t.copyPipelineSchedule(created, &schedule)
 	// The API acted on the planned values: the references, scheduled_at and the variables are
 	// kept as planned.
+	schedule.ProjectID = keepPlanned(plannedProjectID, created.ProjectId)
+	schedule.PipelineTemplateID = keepPlanned(plannedPipelineTemplateID, created.GetPipelineTemplateId())
 	resp.Diagnostics.Append(resp.State.Set(ctx, schedule)...)
 }
 
@@ -483,31 +503,6 @@ func (t *pipelineScheduleResource) Read(ctx context.Context,
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// keepEnabledIfCompleted returns the enabled value to store after a read: the API's, unless the
-// schedule has completed, which disables it, and a known value is stored.
-func keepEnabledIfCompleted(stored types.Bool, found *pb.PipelineSchedule) types.Bool {
-	if found.Status == pb.PipelineScheduleStatus_COMPLETED && !stored.IsNull() && !stored.IsUnknown() {
-		return stored
-	}
-	return types.BoolValue(found.Enabled)
-}
-
-// keepOrRefreshTime returns the scheduled_at value to store after a read. The stored text is
-// kept while it names the same second as the API's time, so a configured offset such as
-// +01:00 is not rewritten to UTC. Phobos keeps whole seconds only.
-func keepOrRefreshTime(stored types.String, api *timestamppb.Timestamp) types.String {
-	if api == nil {
-		return types.StringNull()
-	}
-	apiTime := api.AsTime().Truncate(time.Second)
-	if isKnownValue(stored) {
-		if t, err := time.Parse(time.RFC3339, stored.ValueString()); err == nil && t.Truncate(time.Second).Equal(apiTime) {
-			return stored
-		}
-	}
-	return types.StringValue(apiTime.UTC().Format(time.RFC3339))
-}
-
 func (t *pipelineScheduleResource) Update(ctx context.Context,
 	req resource.UpdateRequest, resp *resource.UpdateResponse,
 ) {
@@ -559,9 +554,12 @@ func (t *pipelineScheduleResource) Update(ctx context.Context,
 		return
 	}
 
+	plannedProjectID, plannedPipelineTemplateID := plan.ProjectID, plan.PipelineTemplateID
 	t.copyPipelineSchedule(updated, &plan)
 	// The API acted on the planned values: the references, scheduled_at and the variables are
 	// kept as planned.
+	plan.ProjectID = keepPlanned(plannedProjectID, updated.ProjectId)
+	plan.PipelineTemplateID = keepPlanned(plannedPipelineTemplateID, updated.GetPipelineTemplateId())
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 

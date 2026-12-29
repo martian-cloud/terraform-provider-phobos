@@ -6,11 +6,13 @@ import (
 	"errors"
 	"io"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/hcl/config"
@@ -74,7 +76,7 @@ func (t *releaseLifecycleResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"organization_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the organization of an organization release lifecycle. " +
-					"Set exactly one of `organization_id` and `project_id`.",
+					"Set exactly one of organization_id and project_id.",
 				Description: "The ID or PRN of the organization of an organization release lifecycle. " +
 					"Set exactly one of organization_id and project_id.",
 				Optional: true,
@@ -83,7 +85,7 @@ func (t *releaseLifecycleResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"project_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the project of a project release lifecycle. " +
-					"Set exactly one of `organization_id` and `project_id`.",
+					"Set exactly one of organization_id and project_id.",
 				Description: "The ID or PRN of the project of a project release lifecycle. " +
 					"Set exactly one of organization_id and project_id.",
 				Optional: true,
@@ -96,6 +98,9 @@ func (t *releaseLifecycleResource) Schema(_ context.Context, _ resource.SchemaRe
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"hcl_data": schema.StringAttribute{
 				MarkdownDescription: "The HCL content of the release lifecycle's lifecycle template.",
@@ -104,7 +109,7 @@ func (t *releaseLifecycleResource) Schema(_ context.Context, _ resource.SchemaRe
 				// A change uploads a new lifecycle template and points the lifecycle at it, in place.
 			},
 			"lifecycle_template_id": schema.StringAttribute{
-				MarkdownDescription: "The ID of the lifecycle template holding `hcl_data`. It changes with every change of `hcl_data`.",
+				MarkdownDescription: "The ID of the lifecycle template holding hcl_data. It changes with every change of hcl_data.",
 				Description:         "The ID of the lifecycle template holding hcl_data. It changes with every change of hcl_data.",
 				Computed:            true,
 				// Unknown in the plan only when hcl_data changes (see ModifyPlan).
@@ -126,34 +131,6 @@ func (t *releaseLifecycleResource) Configure(_ context.Context,
 	t.client = req.ProviderData.(*client.Client)
 }
 
-// ValidateConfig rejects at plan time what Phobos would refuse at apply: both or neither of
-// organization_id and project_id (a release lifecycle has no global scope), a name it does not
-// accept, and HCL that does not decode. Bad HCL fails only after its lifecycle template is
-// uploaded, and a lifecycle template can never be deleted. A value unknown until apply is not checked.
-func (t *releaseLifecycleResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
-) {
-	var cfg ReleaseLifecycleModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	if !cfg.OrganizationID.IsUnknown() && !cfg.ProjectID.IsUnknown() &&
-		cfg.OrganizationID.IsNull() == cfg.ProjectID.IsNull() {
-		resp.Diagnostics.AddAttributeError(path.Root("organization_id"), "Invalid release lifecycle scope",
-			"Set exactly one of organization_id (an organization release lifecycle) and project_id "+
-				"(a project release lifecycle).")
-	}
-	validatePhobosName(cfg.Name, path.Root("name"), &resp.Diagnostics)
-	if isKnownValue(cfg.HCLData) {
-		if _, _, err := config.NewLifecycleTemplate(bytes.NewReader([]byte(cfg.HCLData.ValueString())),
-			validationContextBuilder); err != nil {
-			resp.Diagnostics.AddAttributeError(path.Root("hcl_data"), "Invalid lifecycle template", err.Error())
-		}
-	}
-}
-
 // ModifyPlan forces a replacement only when organization_id or project_id moves to a different
 // object, and marks lifecycle_template_id unknown when hcl_data changes.
 func (t *releaseLifecycleResource) ModifyPlan(ctx context.Context,
@@ -173,6 +150,87 @@ func (t *releaseLifecycleResource) ModifyPlan(ctx context.Context,
 		return
 	}
 	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("lifecycle_template_id"), types.StringUnknown())...)
+}
+
+// createLifecycleTemplate creates a lifecycle template in the release lifecycle's scope and
+// uploads hcl_data to it. It returns the template's ID.
+func (t *releaseLifecycleResource) createLifecycleTemplate(ctx context.Context, lifecycle ReleaseLifecycleModel) (string, error) {
+	// The scope is always sent: an unset proto enum is GLOBAL.
+	toCreate := &pb.CreateLifecycleTemplateRequest{Scope: pb.ScopeType_ORGANIZATION}
+	if isKnownValue(lifecycle.ProjectID) {
+		toCreate.Scope = pb.ScopeType_PROJECT
+		toCreate.ProjectId = new(lifecycle.ProjectID.ValueString())
+	} else {
+		toCreate.OrgId = new(lifecycle.OrganizationID.ValueString())
+	}
+
+	created, err := t.client.LifecycleTemplatesClient.CreateLifecycleTemplate(ctx, toCreate)
+	if err != nil {
+		return "", err
+	}
+
+	stream, err := t.client.LifecycleTemplatesClient.UploadLifecycleTemplate(ctx)
+	if err != nil {
+		return "", err
+	}
+	if err = stream.Send(&pb.UploadLifecycleTemplateRequest{
+		Data: &pb.UploadLifecycleTemplateRequest_Info{Info: &pb.UploadLifecycleTemplateMetadata{Id: created.Metadata.Id}},
+	}); err != nil {
+		return "", err
+	}
+	if err = sendInChunks([]byte(lifecycle.HCLData.ValueString()), func(chunk []byte) error {
+		return stream.Send(&pb.UploadLifecycleTemplateRequest{
+			Data: &pb.UploadLifecycleTemplateRequest_ChunkData{ChunkData: chunk},
+		})
+	}); err != nil {
+		return "", err
+	}
+	if _, err = stream.CloseAndRecv(); err != nil {
+		return "", err
+	}
+	return created.Metadata.Id, nil
+}
+
+// readData downloads the HCL content of a lifecycle template.
+func (t *releaseLifecycleResource) readData(ctx context.Context, id string) (string, error) {
+	stream, err := t.client.LifecycleTemplatesClient.GetLifecycleTemplateData(ctx,
+		&pb.GetLifecycleTemplateDataRequest{Id: id})
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	for {
+		chunk, rErr := stream.Recv()
+		if errors.Is(rErr, io.EOF) {
+			return buf.String(), nil
+		}
+		if rErr != nil {
+			return "", rErr
+		}
+		buf.Write(chunk.ChunkData)
+	}
+}
+
+// ValidateConfig rejects at plan time what Phobos would refuse at apply: both or neither of
+// organization_id and project_id (a release lifecycle has no global scope), and HCL that does not
+// decode. Bad HCL fails only after its lifecycle template is uploaded, and a lifecycle template can
+// never be deleted. A value unknown until apply is not checked.
+func (t *releaseLifecycleResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	var cfg ReleaseLifecycleModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	validateScope(cfg.OrganizationID, cfg.ProjectID, true, &resp.Diagnostics)
+	if isKnownValue(cfg.HCLData) {
+		if _, _, err := config.NewLifecycleTemplate(bytes.NewReader([]byte(cfg.HCLData.ValueString())),
+			validationContextBuilder); err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("hcl_data"), "Invalid lifecycle template", err.Error())
+		}
+	}
 }
 
 func (t *releaseLifecycleResource) Create(ctx context.Context,
@@ -215,48 +273,13 @@ func (t *releaseLifecycleResource) Create(ctx context.Context,
 		return
 	}
 
+	plannedOrganizationID, plannedProjectID := lifecycle.OrganizationID, lifecycle.ProjectID
 	t.copyReleaseLifecycle(created, &lifecycle)
 	// The API acted on the planned references, so the planned forms are kept.
+	organizationGID, projectGID := releaseLifecycleScopeGIDs(created)
+	lifecycle.OrganizationID = keepPlanned(plannedOrganizationID, organizationGID)
+	lifecycle.ProjectID = keepPlanned(plannedProjectID, projectGID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, lifecycle)...)
-}
-
-// createLifecycleTemplate creates a lifecycle template in the release lifecycle's scope and
-// uploads hcl_data to it. It returns the template's ID.
-func (t *releaseLifecycleResource) createLifecycleTemplate(ctx context.Context, lifecycle ReleaseLifecycleModel) (string, error) {
-	// The scope is always sent: an unset proto enum is GLOBAL.
-	toCreate := &pb.CreateLifecycleTemplateRequest{Scope: pb.ScopeType_ORGANIZATION}
-	if isKnownValue(lifecycle.ProjectID) {
-		toCreate.Scope = pb.ScopeType_PROJECT
-		toCreate.ProjectId = new(lifecycle.ProjectID.ValueString())
-	} else {
-		toCreate.OrgId = new(lifecycle.OrganizationID.ValueString())
-	}
-
-	created, err := t.client.LifecycleTemplatesClient.CreateLifecycleTemplate(ctx, toCreate)
-	if err != nil {
-		return "", err
-	}
-
-	stream, err := t.client.LifecycleTemplatesClient.UploadLifecycleTemplate(ctx)
-	if err != nil {
-		return "", err
-	}
-	if err = stream.Send(&pb.UploadLifecycleTemplateRequest{
-		Data: &pb.UploadLifecycleTemplateRequest_Info{Info: &pb.UploadLifecycleTemplateMetadata{Id: created.Metadata.Id}},
-	}); err != nil {
-		return "", err
-	}
-	if err = sendInChunks([]byte(lifecycle.HCLData.ValueString()), func(chunk []byte) error {
-		return stream.Send(&pb.UploadLifecycleTemplateRequest{
-			Data: &pb.UploadLifecycleTemplateRequest_ChunkData{ChunkData: chunk},
-		})
-	}); err != nil {
-		return "", err
-	}
-	if _, err = stream.CloseAndRecv(); err != nil {
-		return "", err
-	}
-	return created.Metadata.Id, nil
 }
 
 func (t *releaseLifecycleResource) Read(ctx context.Context,
@@ -313,26 +336,6 @@ func (t *releaseLifecycleResource) Read(ctx context.Context,
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// readData downloads the HCL content of a lifecycle template.
-func (t *releaseLifecycleResource) readData(ctx context.Context, id string) (string, error) {
-	stream, err := t.client.LifecycleTemplatesClient.GetLifecycleTemplateData(ctx,
-		&pb.GetLifecycleTemplateDataRequest{Id: id})
-	if err != nil {
-		return "", err
-	}
-	var buf bytes.Buffer
-	for {
-		chunk, rErr := stream.Recv()
-		if errors.Is(rErr, io.EOF) {
-			return buf.String(), nil
-		}
-		if rErr != nil {
-			return "", rErr
-		}
-		buf.Write(chunk.ChunkData)
-	}
-}
-
 func (t *releaseLifecycleResource) Update(ctx context.Context,
 	req resource.UpdateRequest, resp *resource.UpdateResponse,
 ) {
@@ -375,8 +378,12 @@ func (t *releaseLifecycleResource) Update(ctx context.Context,
 		return
 	}
 
+	plannedOrganizationID, plannedProjectID := plan.OrganizationID, plan.ProjectID
 	t.copyReleaseLifecycle(updated, &plan)
 	// The API acted on the planned references, so the planned forms are kept.
+	organizationGID, projectGID := releaseLifecycleScopeGIDs(updated)
+	plan.OrganizationID = keepPlanned(plannedOrganizationID, organizationGID)
+	plan.ProjectID = keepPlanned(plannedProjectID, projectGID)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
@@ -419,4 +426,14 @@ func (t *releaseLifecycleResource) copyReleaseLifecycle(src *pb.ReleaseLifecycle
 	dest.ID = types.StringValue(src.Metadata.Id)
 	dest.Name = types.StringValue(src.Name)
 	dest.LifecycleTemplateID = types.StringValue(src.LifecycleTemplateId)
+}
+
+// releaseLifecycleScopeGIDs returns the Global ID of the organization of an organization
+// release lifecycle, or of the project of a project one; the other is "". The API returns the
+// organization of a project release lifecycle too, but organization_id is not set for one.
+func releaseLifecycleScopeGIDs(src *pb.ReleaseLifecycle) (organizationGID, projectGID string) {
+	if src.ProjectId != nil {
+		return "", src.GetProjectId()
+	}
+	return src.OrgId, ""
 }

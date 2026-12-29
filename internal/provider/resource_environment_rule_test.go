@@ -209,8 +209,6 @@ func TestEnvironmentRuleValidateConfig(t *testing.T) {
 		{"no scope", map[string]any{"user_ids": set("u")}, "organization_id"},
 		{"both scopes", map[string]any{"organization_id": "o", "project_id": "p", "user_ids": set("u")}, "project_id"},
 		{"unknown scope", map[string]any{"project_id": unknownString, "user_ids": set("u")}, ""},
-		{"invalid environment name", map[string]any{"organization_id": "o", "environment_name": "Prod",
-			"user_ids": set("u")}, "environment_name"},
 		{"unknown environment name", map[string]any{"organization_id": "o", "environment_name": unknownString,
 			"user_ids": set("u")}, ""},
 		{"nobody allowed", map[string]any{"organization_id": "o"}, "user_ids"},

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
@@ -79,6 +81,9 @@ func (t *pluginResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"organization_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the organization whose registry holds the plugin.",
@@ -121,6 +126,14 @@ func (t *pluginResource) Configure(_ context.Context,
 	t.client = req.ProviderData.(*client.Client)
 }
 
+// ModifyPlan forces a replacement only when organization_id moves to a different object. A
+// switch between an ID and a PRN of the same organization is an in-place update.
+func (t *pluginResource) ModifyPlan(ctx context.Context,
+	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
+) {
+	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
+}
+
 // ValidateConfig checks at plan time the rules Phobos enforces at apply, so a replacement
 // cannot delete the old plugin and then fail to create the new one. Values unknown until
 // apply are not checked.
@@ -132,32 +145,12 @@ func (t *pluginResource) ValidateConfig(ctx context.Context,
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	for _, e := range validatePlugin(config) {
-		resp.Diagnostics.AddAttributeError(e.path, e.summary, e.detail)
-	}
-}
-
-// validatePlugin returns the rule violations in a plugin configuration.
-func validatePlugin(config PluginModel) []attributeError {
-	var errs []attributeError
-	if problem := phobosNameProblem(config.Name); problem != "" {
-		errs = append(errs, attributeError{path.Root("name"), "Invalid name", problem})
-	}
 	if isKnownValue(config.RepositoryURL) && config.RepositoryURL.ValueString() != "" {
 		if _, err := url.ParseRequestURI(config.RepositoryURL.ValueString()); err != nil {
-			errs = append(errs, attributeError{path.Root("repository_url"), "Invalid repository URL",
-				fmt.Sprintf("%q is not a valid URL: %s", config.RepositoryURL.ValueString(), err)})
+			resp.Diagnostics.AddAttributeError(path.Root("repository_url"), "Invalid repository URL",
+				fmt.Sprintf("%q is not a valid URL: %s", config.RepositoryURL.ValueString(), err))
 		}
 	}
-	return errs
-}
-
-// ModifyPlan forces a replacement only when organization_id moves to a different object. A
-// switch between an ID and a PRN of the same organization is an in-place update.
-func (t *pluginResource) ModifyPlan(ctx context.Context,
-	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
-) {
-	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
 }
 
 func (t *pluginResource) Create(ctx context.Context,

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
@@ -287,13 +288,10 @@ func TestValidateVCSProvider(t *testing.T) {
 		{"oauth", oauth(), nil},
 		{"access token", accessToken(), nil},
 		{"project owner", with(oauth(), func(m *VCSProviderModel) { m.OrganizationID, m.ProjectID = null, s("p") }), nil},
-		{"unknown owner counts as set", with(oauth(), func(m *VCSProviderModel) { m.OrganizationID = unknown }), nil},
-		{"both owners", with(oauth(), func(m *VCSProviderModel) { m.ProjectID = s("p") }), []string{"organization_id"}},
+		{"unknown owner is not checked", with(oauth(), func(m *VCSProviderModel) { m.OrganizationID = unknown }), nil},
+		{"both owners", with(oauth(), func(m *VCSProviderModel) { m.ProjectID = s("p") }), []string{"project_id"}},
 		{"no owner", with(oauth(), func(m *VCSProviderModel) { m.OrganizationID = null }), []string{"organization_id"}},
-		{"invalid name", with(oauth(), func(m *VCSProviderModel) { m.Name = s("My VCS") }), []string{"name"}},
-		{"description of 101 characters", with(oauth(), func(m *VCSProviderModel) { m.Description = s(strings.Repeat("d", 101)) }), []string{"description"}},
-		{"invalid type", with(oauth(), func(m *VCSProviderModel) { m.Type = s("gitlab") }), []string{"type"}},
-		{"invalid auth type", with(oauth(), func(m *VCSProviderModel) { m.AuthType = s("PASSWORD") }), []string{"auth_type"}},
+		{"invalid auth type left to the type validator", with(oauth(), func(m *VCSProviderModel) { m.AuthType = s("PASSWORD") }), nil},
 		{"url", with(oauth(), func(m *VCSProviderModel) { m.URL = s("https://gitlab.example.com/sub") }), nil},
 		{"url with a trailing slash", with(oauth(), func(m *VCSProviderModel) { m.URL = s("https://gitlab.example.com/") }), []string{"url"}},
 		{"url without a scheme", with(oauth(), func(m *VCSProviderModel) { m.URL = s("gitlab.example.com") }), []string{"url"}},
@@ -311,11 +309,9 @@ func TestValidateVCSProvider(t *testing.T) {
 		}), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var got []string
-			for _, e := range validateVCSProvider(tc.config) {
-				got = append(got, e.path.String())
-			}
-			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			var diags diag.Diagnostics
+			validateVCSProvider(tc.config, &diags)
+			if got := testErrorPaths(diags); got != strings.Join(tc.want, ",") {
 				t.Fatalf("errors on %v, want %v", got, tc.want)
 			}
 		})

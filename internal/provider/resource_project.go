@@ -3,12 +3,14 @@ package provider
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
@@ -33,11 +35,10 @@ type ProjectModel struct {
 
 // Ensure provider defined types fully satisfy framework interfaces
 var (
-	_ resource.Resource                   = (*projectResource)(nil)
-	_ resource.ResourceWithConfigure      = (*projectResource)(nil)
-	_ resource.ResourceWithImportState    = (*projectResource)(nil)
-	_ resource.ResourceWithModifyPlan     = (*projectResource)(nil)
-	_ resource.ResourceWithValidateConfig = (*projectResource)(nil)
+	_ resource.Resource                = (*projectResource)(nil)
+	_ resource.ResourceWithConfigure   = (*projectResource)(nil)
+	_ resource.ResourceWithImportState = (*projectResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*projectResource)(nil)
 )
 
 // NewProjectResource is a helper function to simplify the provider implementation.
@@ -79,6 +80,9 @@ func (t *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "A description of the project.",
@@ -88,6 +92,9 @@ func (t *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				// Without a Default, removing the description from the configuration would plan the
 				// prior value and leave it in Phobos. "" is what Phobos stores when none is set.
 				Default: stringdefault.StaticString(""),
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(phobosMaxDescriptionLength),
+				},
 			},
 			"organization_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the organization the project belongs to.",
@@ -99,8 +106,8 @@ func (t *projectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"pipeline_token_sub_claim_expression": schema.StringAttribute{
 				MarkdownDescription: "The expression that builds the sub claim of the project's pipeline tokens. " +
-					"It must equal or start with `${project_prn}/`; in a Terraform string, write `$${project_prn}`. " +
-					"Defaults to `${project_prn}`.",
+					"It must equal or start with ${project_prn}/; in a Terraform string, write $${project_prn}. " +
+					"Defaults to ${project_prn}.",
 				Description: "The expression that builds the sub claim of the project's pipeline tokens. " +
 					"It must equal or start with ${project_prn}/; in a Terraform string, write $${project_prn}. " +
 					"Defaults to ${project_prn}.",
@@ -129,15 +136,6 @@ func (t *projectResource) ModifyPlan(ctx context.Context,
 	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
 	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
-}
-
-// ValidateConfig rejects at plan time a name or description Phobos refuses at apply
-// (internal/models/project.go in phobos-api). A rename replaces the project, and a failed
-// create after the delete would leave nothing of it. A value unknown until apply is not checked.
-func (t *projectResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
-) {
-	validateNameAndDescription(ctx, req.Config, &resp.Diagnostics)
 }
 
 func (t *projectResource) Create(ctx context.Context,

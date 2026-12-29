@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -154,7 +155,7 @@ func TestProjectVariableInvalid(t *testing.T) {
 				Config: testProjectVariableConfiguration(orgName, projectName, "phobos_project.p.id",
 					"AWS_REGION", "x", "DEPLOYMENT", ""),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`Invalid project variable key`),
+				ExpectError: regexp.MustCompile(`key must contain only lowercase letters`),
 			},
 			{
 				Config: testProjectVariableConfiguration(orgName, projectName, "phobos_project.p.id",
@@ -234,11 +235,7 @@ func TestValidateProjectVariable(t *testing.T) {
 		{"runbook, scope unset", model(s("region"), s("x"), s("RUNBOOK"), null), nil},
 		{"runbook, empty scope", model(s("region"), s("x"), s("RUNBOOK"), s("")), nil},
 		{"runbook, a scope", model(s("region"), s("x"), s("RUNBOOK"), s("*")), []string{"environment_scope"}},
-		{"invalid pipeline type", model(s("region"), s("x"), s("NESTED"), null), []string{"pipeline_type"}},
-		{"uppercase key", model(s("AWS_REGION"), s("x"), s("RUNBOOK"), null), []string{"key"}},
-		{"key with a trailing underscore", model(s("region_"), s("x"), s("RUNBOOK"), null), []string{"key"}},
-		{"key of 65 characters", model(s(strings.Repeat("a", 65)), s("x"), s("RUNBOOK"), null), []string{"key"}},
-		{"key of 64 characters", model(s(strings.Repeat("a", 64)), s("x"), s("RUNBOOK"), null), nil},
+		{"invalid pipeline type left to the type validator", model(s("region"), s("x"), s("NESTED"), null), nil},
 		{"value of 5000 characters", model(s("k"), s(strings.Repeat("v", 5000)), s("RUNBOOK"), null), nil},
 		{"value of 5001 characters", model(s("k"), s(strings.Repeat("v", 5001)), s("RUNBOOK"), null), []string{"value"}},
 		{"unknown values are skipped", model(unknown, unknown, unknown, unknown), nil},
@@ -246,11 +243,9 @@ func TestValidateProjectVariable(t *testing.T) {
 		{"unknown scope", model(s("k"), s("x"), s("DEPLOYMENT"), unknown), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var got []string
-			for _, e := range validateProjectVariable(tc.config) {
-				got = append(got, e.path.String())
-			}
-			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			var diags diag.Diagnostics
+			validateProjectVariable(tc.config, &diags)
+			if got := testErrorPaths(diags); got != strings.Join(tc.want, ",") {
 				t.Fatalf("errors on %v, want %v", got, tc.want)
 			}
 		})

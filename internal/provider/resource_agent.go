@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -16,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
@@ -61,9 +63,7 @@ func NewAgentResource() resource.Resource {
 
 type agentResource struct {
 	client *client.Client
-}
-
-// Metadata returns the full name of the resource, including prefix, underscore, instance name.
+} // Metadata returns the full name of the resource, including prefix, underscore, instance name.
 func (t *agentResource) Metadata(_ context.Context,
 	_ resource.MetadataRequest, resp *resource.MetadataResponse,
 ) {
@@ -93,6 +93,9 @@ func (t *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "A description of the agent.",
@@ -103,6 +106,9 @@ func (t *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				// prior value and leave it in Phobos. "" is what Phobos stores when none is set.
 				Default: stringdefault.StaticString(""),
 				// Can be updated in place, so no RequiresReplace plan modifier.
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(phobosMaxDescriptionLength),
+				},
 			},
 			"organization_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the organization the agent belongs to.",
@@ -147,6 +153,7 @@ func (t *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 		},
 	}
+
 }
 
 // Configure lets the provider implement the ResourceWithConfigure interface.
@@ -156,6 +163,7 @@ func (t *agentResource) Configure(_ context.Context,
 	if req.ProviderData == nil {
 		return
 	}
+
 	t.client = req.ProviderData.(*client.Client)
 }
 
@@ -169,10 +177,9 @@ func (t *agentResource) ModifyPlan(ctx context.Context,
 }
 
 // ValidateConfig rejects at plan time what Phobos refuses at apply (internal/models/agent.go in
-// phobos-api): an invalid name or description, an agent that could never claim a job (no tags
-// and run_untagged_jobs not true), too many or too long tags, and a negative job limit. A
-// failed create after a replacement's delete would leave no agent. A value unknown until apply
-// is not checked.
+// phobos-api): an agent that could never claim a job (no tags and run_untagged_jobs not true),
+// too many or too long tags, and a negative job limit. A failed create after a replacement's
+// delete would leave no agent. A value unknown until apply is not checked.
 func (t *agentResource) ValidateConfig(ctx context.Context,
 	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
 ) {
@@ -182,40 +189,43 @@ func (t *agentResource) ValidateConfig(ctx context.Context,
 		return
 	}
 
-	validatePhobosName(config.Name, path.Root("name"), &resp.Diagnostics)
-	validatePhobosDescription(config.Description, path.Root("description"), &resp.Diagnostics)
-
 	if !config.JobLimit.IsUnknown() && !config.JobLimit.IsNull() {
 		if v := config.JobLimit.ValueInt64(); v < 0 || v > math.MaxInt32 {
 			resp.Diagnostics.AddAttributeError(path.Root("job_limit"), "Invalid job limit",
 				fmt.Sprintf("job_limit must be between 0 (no limit) and %d, got %d.", math.MaxInt32, v))
 		}
+
 	}
 
 	if config.Tags.IsUnknown() {
 		return
 	}
+
 	tags := config.Tags.Elements()
 	if len(tags) > maximumAgentTags {
 		resp.Diagnostics.AddAttributeError(path.Root("tags"), "Too many agent tags",
 			fmt.Sprintf("Phobos accepts at most %d tags per agent, got %d.", maximumAgentTags, len(tags)))
 	}
+
 	for _, tag := range tags {
 		if s, ok := tag.(types.String); ok && isKnownValue(s) && len(s.ValueString()) > maximumAgentTagLength {
 			resp.Diagnostics.AddAttributeError(path.Root("tags"), "Agent tag too long",
 				fmt.Sprintf("The tag %q is longer than %d characters.", s.ValueString(), maximumAgentTagLength))
 		}
+
 	}
 
 	if config.RunUntaggedJobs.IsUnknown() {
 		return
 	}
+
 	// Unset tags means none, and unset run_untagged_jobs means false (their defaults).
 	if len(tags) == 0 && !config.RunUntaggedJobs.ValueBool() {
 		resp.Diagnostics.AddAttributeError(path.Root("tags"), "Agent has no way to claim jobs",
 			"Set at least one tag in tags, or set run_untagged_jobs = true. Phobos refuses an agent "+
 				"with neither, because it would never claim a job.")
 	}
+
 }
 
 func (t *agentResource) Create(ctx context.Context,
@@ -370,6 +380,7 @@ func (t *agentResource) Delete(ctx context.Context,
 			err.Error(),
 		)
 	}
+
 }
 
 // ImportState helps the provider implement the ResourceWithImportState interface.
@@ -382,10 +393,12 @@ func (t *agentResource) ImportState(ctx context.Context,
 // agentTags returns the tags of a plan as a list, empty when there are none.
 func agentTags(ctx context.Context, set types.Set) ([]string, diag.Diagnostics) {
 	tags := []string{}
+
 	var diags diag.Diagnostics
 	if !set.IsNull() && !set.IsUnknown() {
 		diags = set.ElementsAs(ctx, &tags, false)
 	}
+
 	return tags, diags
 }
 
@@ -404,7 +417,9 @@ func (t *agentResource) copyAgent(ctx context.Context, src *pb.Agent, dest *Agen
 	tags := src.Tags
 	if tags == nil {
 		tags = []string{}
+
 	}
+
 	tagSet, d := types.SetValueFrom(ctx, types.StringType, tags)
 	diags = append(diags, d...)
 	dest.Tags = tagSet

@@ -276,11 +276,9 @@ func TestPipelineTemplateValidateConfig(t *testing.T) {
 	}{
 		{"valid", str("t1"), str("1.0.0"), null, valid, false},
 		{"valid with visibility", str("t1"), str("1.0.0-rc.1"), str("GLOBAL"), valid, false},
-		{"name with upper case", str("T1"), str("1.0.0"), null, valid, true},
-		{"name ending with -", str("t1-"), str("1.0.0"), null, valid, true},
 		{"short version", str("t1"), str("1.0"), null, valid, true},
 		{"version with v", str("t1"), str("v1.0.0"), null, valid, true},
-		{"unknown visibility", str("t1"), str("1.0.0"), str("project"), valid, true},
+		{"invalid visibility left to the visibility validator", str("t1"), str("1.0.0"), str("project"), valid, false},
 		{"unclosed block", str("t1"), str("1.0.0"), null, str(`stage "s1" {`), true},
 		{"no stage", str("t1"), str("1.0.0"), null, str(""), true},
 		{"unknown attribute", str("t1"), str("1.0.0"), null, str("foo = 1\n"), true},

@@ -3,12 +3,14 @@ package provider
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
@@ -29,11 +31,10 @@ type EnvironmentModel struct {
 
 // Ensure provider defined types fully satisfy framework interfaces
 var (
-	_ resource.Resource                   = (*environmentResource)(nil)
-	_ resource.ResourceWithConfigure      = (*environmentResource)(nil)
-	_ resource.ResourceWithImportState    = (*environmentResource)(nil)
-	_ resource.ResourceWithModifyPlan     = (*environmentResource)(nil)
-	_ resource.ResourceWithValidateConfig = (*environmentResource)(nil)
+	_ resource.Resource                = (*environmentResource)(nil)
+	_ resource.ResourceWithConfigure   = (*environmentResource)(nil)
+	_ resource.ResourceWithImportState = (*environmentResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*environmentResource)(nil)
 )
 
 // NewEnvironmentResource is a helper function to simplify the provider implementation.
@@ -75,6 +76,9 @@ func (t *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "A description of the environment.",
@@ -85,6 +89,9 @@ func (t *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 				// prior value and leave it in Phobos. "" is what Phobos stores when none is set.
 				Default: stringdefault.StaticString(""),
 				// Can be updated in place, so no RequiresReplace plan modifier.
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(phobosMaxDescriptionLength),
+				},
 			},
 			"project_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the project the environment belongs to.",
@@ -114,16 +121,6 @@ func (t *environmentResource) ModifyPlan(ctx context.Context,
 	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
 	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
-}
-
-// ValidateConfig rejects at plan time a name or description Phobos refuses at apply
-// (internal/models/environment.go in phobos-api). A rename replaces the environment, and a
-// failed create after the delete would leave no environment. A value unknown until apply is
-// not checked.
-func (t *environmentResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
-) {
-	validateNameAndDescription(ctx, req.Config, &resp.Diagnostics)
 }
 
 func (t *environmentResource) Create(ctx context.Context,

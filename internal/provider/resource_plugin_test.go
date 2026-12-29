@@ -2,7 +2,6 @@ package provider
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -93,28 +92,28 @@ resource "phobos_plugin" "pl" {
 `, createOrganization(orgName, "a test organization"), name, organizationID, extra)
 }
 
-func TestValidatePlugin(t *testing.T) {
+// TestPluginValidateConfig checks the plan-time rules; the name is left to its attribute
+// validator. A value unknown until apply is not checked.
+func TestPluginValidateConfig(t *testing.T) {
 	s := types.StringValue
-	unknown := types.StringUnknown()
+	null, unknown := types.StringNull(), types.StringUnknown()
+	model := func(repositoryURL types.String) PluginModel {
+		return PluginModel{ID: null, Name: s("my-plugin"), OrganizationID: s("o"), RepositoryURL: repositoryURL,
+			Private: types.BoolNull()}
+	}
 	for _, tc := range []struct {
 		name   string
 		config PluginModel
-		want   []string // attribute paths with an error
+		want   string // attribute paths with an error
 	}{
-		{"valid", PluginModel{Name: s("my-plugin"), RepositoryURL: s("https://example.com/repo")}, nil},
-		{"empty repository URL", PluginModel{Name: s("my-plugin"), RepositoryURL: s("")}, nil},
-		{"unknown values", PluginModel{Name: unknown, RepositoryURL: unknown}, nil},
-		{"uppercase name", PluginModel{Name: s("MyPlugin"), RepositoryURL: s("")}, []string{"name"}},
-		{"name of 65 characters", PluginModel{Name: s(strings.Repeat("p", 65)), RepositoryURL: s("")}, []string{"name"}},
-		{"relative repository URL", PluginModel{Name: s("p"), RepositoryURL: s("example.com/repo")}, []string{"repository_url"}},
+		{"valid", model(s("https://example.com/repo")), ""},
+		{"empty repository URL", model(s("")), ""},
+		{"unknown repository URL", model(unknown), ""},
+		{"relative repository URL", model(s("example.com/repo")), "repository_url"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var got []string
-			for _, e := range validatePlugin(tc.config) {
-				got = append(got, e.path.String())
-			}
-			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
-				t.Fatalf("errors on %v, want %v", got, tc.want)
+			if got := testErrorPaths(testValidateConfig(t, &pluginResource{}, tc.config)); got != tc.want {
+				t.Fatalf("errors on %q, want %q", got, tc.want)
 			}
 		})
 	}

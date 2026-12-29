@@ -95,24 +95,14 @@ func (t *agentServiceAccountAssignmentResource) Configure(_ context.Context,
 	t.client = req.ProviderData.(*client.Client)
 }
 
-// ValidateConfig rejects at plan time an assignment Phobos refuses at apply, when both inputs are
-// PRNs and so name their organizations: an organization agent takes only an organization service
-// account of its own organization, and a shared agent only a global one. Global IDs, and values
-// unknown until apply, are left to the API.
-func (t *agentServiceAccountAssignmentResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+// ModifyPlan forces a replacement only when either agent_id or service_account_id moves to a
+// different object. A switch between a Global ID and a PRN of the same object is an in-place
+// update.
+func (t *agentServiceAccountAssignmentResource) ModifyPlan(ctx context.Context,
+	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
-	var config AgentServiceAccountAssignmentModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if !isKnownValue(config.AgentID) || !isKnownValue(config.ServiceAccountID) {
-		return
-	}
-	if problem := agentServiceAccountScopeProblem(config.AgentID.ValueString(), config.ServiceAccountID.ValueString()); problem != "" {
-		resp.Diagnostics.AddAttributeError(path.Root("service_account_id"), "Service account cannot be assigned to the agent", problem)
-	}
+	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("agent_id"), prnutil.TypeAgent)
+	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("service_account_id"), prnutil.TypeServiceAccount)
 }
 
 // agentServiceAccountScopeProblem returns why Phobos would refuse to assign the service account
@@ -175,6 +165,26 @@ func (t *agentServiceAccountAssignmentResource) resolveIDs(ctx context.Context,
 		return
 	}
 	return agent.Metadata.Id, serviceAccount.Metadata.Id, false, diags
+}
+
+// ValidateConfig rejects at plan time an assignment Phobos refuses at apply, when both inputs are
+// PRNs and so name their organizations: an organization agent takes only an organization service
+// account of its own organization, and a shared agent only a global one. Global IDs, and values
+// unknown until apply, are left to the API.
+func (t *agentServiceAccountAssignmentResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	var config AgentServiceAccountAssignmentModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !isKnownValue(config.AgentID) || !isKnownValue(config.ServiceAccountID) {
+		return
+	}
+	if problem := agentServiceAccountScopeProblem(config.AgentID.ValueString(), config.ServiceAccountID.ValueString()); problem != "" {
+		resp.Diagnostics.AddAttributeError(path.Root("service_account_id"), "Service account cannot be assigned to the agent", problem)
+	}
 }
 
 func (t *agentServiceAccountAssignmentResource) Create(ctx context.Context,
@@ -305,41 +315,6 @@ func (t *agentServiceAccountAssignmentResource) Update(ctx context.Context,
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// ModifyPlan forces a replacement only when either agent_id or service_account_id moves to a
-// different object. A switch between a Global ID and a PRN of the same object is an in-place
-// update.
-func (t *agentServiceAccountAssignmentResource) ModifyPlan(ctx context.Context,
-	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
-) {
-	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("agent_id"), prnutil.TypeAgent)
-	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("service_account_id"), prnutil.TypeServiceAccount)
-}
-
-// ImportState imports an assignment from the composite ID "<agent_id>/<service_account_id>".
-// An assignment has no identifier of its own in Phobos.
-func (t *agentServiceAccountAssignmentResource) ImportState(ctx context.Context,
-	req resource.ImportStateRequest, resp *resource.ImportStateResponse,
-) {
-	agentID, serviceAccountID, err := parseImportIDPair(req.ID, "agent", "service account")
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Invalid import ID for phobos_agent_service_account_assignment: "+req.ID,
-			"An agent service account assignment is imported as \"<agent_id>/<service_account_id>\", "+
-				"where both halves are GIDs: "+err.Error(),
-		)
-		return
-	}
-
-	// The id is manufactured by this provider and means nothing to Phobos, so a fresh one is
-	// as correct on import as the one minted on create.
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), uuid.New().String())...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("agent_id"), agentID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("service_account_id"), serviceAccountID)...)
-
-	// Read runs next and removes the resource if the assignment does not exist, which
-	// Terraform reports as an attempt to import a non-existent object.
-}
-
 func (t *agentServiceAccountAssignmentResource) Delete(ctx context.Context,
 	req resource.DeleteRequest, resp *resource.DeleteResponse,
 ) {
@@ -365,6 +340,31 @@ func (t *agentServiceAccountAssignmentResource) Delete(ctx context.Context,
 			err.Error(),
 		)
 	}
+}
+
+// ImportState imports an assignment from the composite ID "<agent_id>/<service_account_id>".
+// An assignment has no identifier of its own in Phobos.
+func (t *agentServiceAccountAssignmentResource) ImportState(ctx context.Context,
+	req resource.ImportStateRequest, resp *resource.ImportStateResponse,
+) {
+	agentID, serviceAccountID, err := parseImportIDPair(req.ID, "agent", "service account")
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Invalid import ID for phobos_agent_service_account_assignment: "+req.ID,
+			"An agent service account assignment is imported as \"<agent_id>/<service_account_id>\", "+
+				"where both halves are GIDs: "+err.Error(),
+		)
+		return
+	}
+
+	// The id is manufactured by this provider and means nothing to Phobos, so a fresh one is
+	// as correct on import as the one minted on create.
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), uuid.New().String())...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("agent_id"), agentID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("service_account_id"), serviceAccountID)...)
+
+	// Read runs next and removes the resource if the assignment does not exist, which
+	// Terraform reports as an attempt to import a non-existent object.
 }
 
 // importIDPairParts is the number of slash-separated segments in the composite import ID

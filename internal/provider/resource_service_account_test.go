@@ -163,7 +163,7 @@ resource "phobos_service_account" "bad" {
 }
 `,
 			PlanOnly:    true,
-			ExpectError: regexp.MustCompile(`(?s)Conflicting service account scope.*Invalid OIDC trust policy`),
+			ExpectError: regexp.MustCompile(`(?s)Conflicting scope.*Invalid OIDC trust policy`),
 		}},
 	})
 }
@@ -212,7 +212,7 @@ func TestServiceAccountValidateConfig(t *testing.T) {
 		{"organization scope", str("o"), nullStr, list(good), false, ""},
 		{"project scope", nullStr, str("p"), list(good), false, ""},
 		{"global scope", nullStr, nullStr, list(good), false, ""},
-		{"both scopes", str("o"), str("p"), list(good), true, "not both"},
+		{"both scopes", str("o"), str("p"), list(good), true, "Only one of organization_id and project_id"},
 		{"organization unknown, project set", unknownStr, str("p"), list(good), false, ""},
 		{"no policy", str("o"), nullStr, list(), true, "at least one OIDC trust policy"},
 		{"too many policies", str("o"), nullStr, list(many...), true, "at most 10"},
@@ -222,7 +222,7 @@ func TestServiceAccountValidateConfig(t *testing.T) {
 		{"unknown issuer", str("o"), nullStr, list(policy(unknownStr, claims("sub", "s"), nullStr)), false, ""},
 		{"no claim", str("o"), nullStr, list(policy(str("https://i"), claims(), nullStr)), true, "at least one bound claim"},
 		{"unknown claims", str("o"), nullStr, list(policy(str("https://i"), tftypes.NewValue(claimsType, tftypes.UnknownValue), nullStr)), false, ""},
-		{"bad claims type", str("o"), nullStr, list(policy(str("https://i"), claims("sub", "s"), str("REGEX"))), true, "must be STRING or GLOB"},
+		{"bad claims type left to its validator", str("o"), nullStr, list(policy(str("https://i"), claims("sub", "s"), str("REGEX"))), false, ""},
 		{"glob wildcard only", str("o"), nullStr, list(policy(str("https://i"), claims("sub", "*"), str("GLOB"))), true, "only the wildcard"},
 		{"glob with a wildcard", str("o"), nullStr, list(policy(str("https://i"), claims("sub", "a/*"), str("GLOB"))), false, ""},
 		{"string wildcard only", str("o"), nullStr, list(policy(str("https://i"), claims("sub", "*"), str("STRING"))), false, ""},

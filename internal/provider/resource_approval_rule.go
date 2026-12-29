@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
@@ -79,7 +81,7 @@ func (t *approvalRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 			},
 			"organization_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the organization, for an organization approval rule. " +
-					"Exactly one of `organization_id` and `project_id` must be set.",
+					"Exactly one of organization_id and project_id must be set.",
 				Description: "The ID or PRN of the organization, for an organization approval rule. " +
 					"Exactly one of organization_id and project_id must be set.",
 				Optional: true,
@@ -88,7 +90,7 @@ func (t *approvalRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 			},
 			"project_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the project, for a project approval rule. " +
-					"Exactly one of `organization_id` and `project_id` must be set.",
+					"Exactly one of organization_id and project_id must be set.",
 				Description: "The ID or PRN of the project, for a project approval rule. " +
 					"Exactly one of organization_id and project_id must be set.",
 				Optional: true,
@@ -104,6 +106,9 @@ func (t *approvalRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "A description of the approval rule.",
@@ -113,6 +118,9 @@ func (t *approvalRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 				// Without a Default, removing the description from the configuration would plan the
 				// prior value and leave it in Phobos. "" is what Phobos stores when none is set.
 				Default: stringdefault.StaticString(""),
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(phobosMaxDescriptionLength),
+				},
 			},
 			"approvals_required": schema.Int64Attribute{
 				MarkdownDescription: "The number of approvals required, at least 1. Without teams, it cannot be " +
@@ -128,7 +136,7 @@ func (t *approvalRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 			"user_ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				MarkdownDescription: "The IDs or PRNs of the users that can approve, for example " +
-					"`prn:user:<username>`.",
+					"prn:user:<username>.",
 				Description: "The IDs or PRNs of the users that can approve, for example " +
 					"prn:user:<username>.",
 				Optional: true,
@@ -140,7 +148,7 @@ func (t *approvalRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 			"team_ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				MarkdownDescription: "The IDs or PRNs of the teams that can approve, for example " +
-					"`prn:team:<name>`.",
+					"prn:team:<name>.",
 				Description: "The IDs or PRNs of the teams that can approve, for example " +
 					"prn:team:<name>.",
 				Optional: true,
@@ -175,10 +183,18 @@ func (t *approvalRuleResource) Configure(_ context.Context,
 	t.client = req.ProviderData.(*client.Client)
 }
 
+// ModifyPlan forces a replacement only when the scope moves to a different object. A switch
+// between an ID and a PRN of the same organization or project is an in-place update.
+func (t *approvalRuleResource) ModifyPlan(ctx context.Context,
+	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
+) {
+	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
+	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
+}
+
 // ValidateConfig rejects at plan time an approval rule Phobos would refuse at apply: no scope or
-// two, an invalid name or description, and a required approval count it could never reach. A
-// replacement deletes the old rule first, so a refusal at apply would leave no rule. A value
-// unknown until apply is not checked.
+// two, and a required approval count it could never reach. A replacement deletes the old rule
+// first, so a refusal at apply would leave no rule. A value unknown until apply is not checked.
 func (t *approvalRuleResource) ValidateConfig(ctx context.Context,
 	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
 ) {
@@ -188,9 +204,7 @@ func (t *approvalRuleResource) ValidateConfig(ctx context.Context,
 		return
 	}
 
-	validateScopeReferences(config.OrganizationID, config.ProjectID, true, &resp.Diagnostics)
-	validatePhobosName(config.Name, path.Root("name"), &resp.Diagnostics)
-	validatePhobosDescription(config.Description, path.Root("description"), &resp.Diagnostics)
+	validateScope(config.OrganizationID, config.ProjectID, true, &resp.Diagnostics)
 
 	if config.ApprovalsRequired.IsNull() || config.ApprovalsRequired.IsUnknown() {
 		return
@@ -215,15 +229,6 @@ func (t *approvalRuleResource) ValidateConfig(ctx context.Context,
 		resp.Diagnostics.AddAttributeError(path.Root("approvals_required"), "Invalid approvals_required",
 			"Without teams, approvals_required cannot be more than the number of users and service accounts.")
 	}
-}
-
-// ModifyPlan forces a replacement only when the scope moves to a different object. A switch
-// between an ID and a PRN of the same organization or project is an in-place update.
-func (t *approvalRuleResource) ModifyPlan(ctx context.Context,
-	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
-) {
-	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
-	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
 }
 
 func (t *approvalRuleResource) Create(ctx context.Context,
@@ -270,7 +275,7 @@ func (t *approvalRuleResource) Create(ctx context.Context,
 		return
 	}
 
-	resp.Diagnostics.Append(t.keepPlanned(ctx, created, &rule)...)
+	resp.Diagnostics.Append(t.copyApprovalRuleKeepingPlanned(ctx, created, &rule)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -372,7 +377,7 @@ func (t *approvalRuleResource) Update(ctx context.Context,
 		return
 	}
 
-	resp.Diagnostics.Append(t.keepPlanned(ctx, updated, &plan)...)
+	resp.Diagnostics.Append(t.copyApprovalRuleKeepingPlanned(ctx, updated, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -412,10 +417,10 @@ func (t *approvalRuleResource) ImportState(ctx context.Context,
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// keepPlanned copies an approval rule returned by Create or Update into the plan. The API acted
-// on the planned references, so their planned form is kept; organization_id and project_id are
-// not Computed, so they stay exactly as planned.
-func (t *approvalRuleResource) keepPlanned(ctx context.Context, src *pb.ApprovalRule,
+// copyApprovalRuleKeepingPlanned copies an approval rule returned by Create or Update into the
+// plan. The API acted on the planned references, so their planned form is kept; organization_id
+// and project_id are not Computed, so they stay exactly as planned.
+func (t *approvalRuleResource) copyApprovalRuleKeepingPlanned(ctx context.Context, src *pb.ApprovalRule,
 	dest *ApprovalRuleModel,
 ) diag.Diagnostics {
 	var diags, d diag.Diagnostics

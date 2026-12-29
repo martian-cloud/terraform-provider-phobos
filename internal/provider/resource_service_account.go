@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"net/url"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
@@ -97,6 +100,9 @@ func (t *serviceAccountResource) Schema(_ context.Context, _ resource.SchemaRequ
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "A description of the service account.",
@@ -107,10 +113,13 @@ func (t *serviceAccountResource) Schema(_ context.Context, _ resource.SchemaRequ
 				// prior value and leave it in Phobos. "" is what Phobos stores when none is set.
 				Default: stringdefault.StaticString(""),
 				// Can be updated in place, so no RequiresReplace plan modifier.
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(phobosMaxDescriptionLength),
+				},
 			},
 			"organization_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the organization of an organization service account. " +
-					"Set at most one of `organization_id` and `project_id`; with neither, the service account is global.",
+					"Set at most one of organization_id and project_id; with neither, the service account is global.",
 				Description: "The ID or PRN of the organization of an organization service account. " +
 					"Set at most one of organization_id and project_id; with neither, the service account is global.",
 				Optional: true,
@@ -120,7 +129,7 @@ func (t *serviceAccountResource) Schema(_ context.Context, _ resource.SchemaRequ
 			},
 			"project_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the project of a project service account. " +
-					"Set at most one of `organization_id` and `project_id`; with neither, the service account is global.",
+					"Set at most one of organization_id and project_id; with neither, the service account is global.",
 				Description: "The ID or PRN of the project of a project service account. " +
 					"Set at most one of organization_id and project_id; with neither, the service account is global.",
 				Optional: true,
@@ -141,8 +150,8 @@ func (t *serviceAccountResource) Schema(_ context.Context, _ resource.SchemaRequ
 							Required:            true,
 						},
 						"bound_claims_type": schema.StringAttribute{
-							MarkdownDescription: "How the bound claims are matched: `STRING` (exact match) or `GLOB` " +
-								"(a claim value may contain the wildcard `*`, but cannot be only `*`). Defaults to `STRING`.",
+							MarkdownDescription: "How the bound claims are matched: STRING (exact match) or GLOB " +
+								"(a claim value may contain the wildcard *, but cannot be only *). Defaults to STRING.",
 							Description: "How the bound claims are matched: STRING (exact match) or GLOB " +
 								"(a claim value may contain the wildcard *, but cannot be only *). Defaults to STRING.",
 							Optional: true,
@@ -150,6 +159,9 @@ func (t *serviceAccountResource) Schema(_ context.Context, _ resource.SchemaRequ
 							// STRING is what Phobos stores when none is given, so removing the attribute
 							// plans the value Phobos has.
 							Default: stringdefault.StaticString(boundClaimsTypeString),
+							Validators: []validator.String{
+								stringvalidator.OneOf(pb.BoundClaimsType_STRING.String(), pb.BoundClaimsType_GLOB.String()),
+							},
 						},
 						"issuer": schema.StringAttribute{
 							MarkdownDescription: "Issuer URL for this trust policy.",
@@ -183,11 +195,42 @@ func (t *serviceAccountResource) ModifyPlan(ctx context.Context,
 	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
 }
 
-// ValidateConfig rejects at plan time what Phobos refuses at apply: an invalid name or
-// description, both organization_id and project_id set, and trust policies Phobos does not
-// accept (internal/models/serviceaccount.go in phobos-api). A failed create after a
-// replacement's delete would leave no service account. A value unknown until apply is not
-// checked.
+// validateTrustPolicy checks the rules Phobos enforces on the trust policy at p. Unknown and
+// null values are not checked: an unset bound_claims_type is the default STRING. An invalid
+// bound_claims_type is left to its attribute validator.
+func validateTrustPolicy(issuer types.String, boundClaims types.Map, boundClaimsType types.String,
+	p path.Path, diags *diag.Diagnostics,
+) {
+	if isKnownValue(issuer) {
+		if v := issuer.ValueString(); v == "" {
+			diags.AddAttributeError(p.AtName("issuer"), "Invalid OIDC trust policy", "The issuer URL is required.")
+		} else if _, err := url.ParseRequestURI(v); err != nil {
+			diags.AddAttributeError(p.AtName("issuer"), "Invalid OIDC trust policy",
+				fmt.Sprintf("%q is not a valid issuer URL.", v))
+		}
+	}
+	if boundClaims.IsNull() || boundClaims.IsUnknown() {
+		return
+	}
+	if len(boundClaims.Elements()) == 0 {
+		diags.AddAttributeError(p.AtName("bound_claims"), "Invalid OIDC trust policy",
+			"A trust policy needs at least one bound claim.")
+	}
+	if !isKnownValue(boundClaimsType) || boundClaimsType.ValueString() != boundClaimsTypeGlob {
+		return
+	}
+	for k, v := range boundClaims.Elements() {
+		if s, ok := v.(types.String); ok && isKnownValue(s) && s.ValueString() == "*" {
+			diags.AddAttributeError(p.AtName("bound_claims"), "Invalid OIDC trust policy",
+				fmt.Sprintf("The claim %q cannot be only the wildcard character * in a GLOB trust policy.", k))
+		}
+	}
+}
+
+// ValidateConfig rejects at plan time what Phobos refuses at apply: both organization_id and
+// project_id set, and trust policies Phobos does not accept (internal/models/serviceaccount.go in
+// phobos-api). A failed create after a replacement's delete would leave no service account. A value
+// unknown until apply is not checked.
 func (t *serviceAccountResource) ValidateConfig(ctx context.Context,
 	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
 ) {
@@ -200,13 +243,7 @@ func (t *serviceAccountResource) ValidateConfig(ctx context.Context,
 		return
 	}
 
-	validateNameAndDescription(ctx, req.Config, &resp.Diagnostics)
-
-	if isKnownValue(organizationID) && isKnownValue(projectID) {
-		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Conflicting service account scope",
-			"Set organization_id for an organization service account or project_id for a project "+
-				"service account, not both.")
-	}
+	validateScope(organizationID, projectID, false, &resp.Diagnostics)
 
 	if policies.IsNull() || policies.IsUnknown() {
 		return
@@ -230,55 +267,8 @@ func (t *serviceAccountResource) ValidateConfig(ctx context.Context,
 		issuer, _ := attrs["issuer"].(types.String)
 		boundClaims, _ := attrs["bound_claims"].(types.Map)
 		boundClaimsType, _ := attrs["bound_claims_type"].(types.String)
-		for _, problem := range trustPolicyProblems(issuer, boundClaims, boundClaimsType) {
-			resp.Diagnostics.AddAttributeError(p.AtName(problem.attribute), "Invalid OIDC trust policy", problem.detail)
-		}
+		validateTrustPolicy(issuer, boundClaims, boundClaimsType, p, &resp.Diagnostics)
 	}
-}
-
-// trustPolicyProblem is one rule a trust policy breaks, on the named attribute.
-type trustPolicyProblem struct {
-	attribute string
-	detail    string
-}
-
-// trustPolicyProblems returns the rules Phobos enforces on a trust policy that it breaks.
-// Unknown and null values are not checked: an unset bound_claims_type is the default STRING.
-func trustPolicyProblems(issuer types.String, boundClaims types.Map, boundClaimsType types.String) []trustPolicyProblem {
-	var problems []trustPolicyProblem
-	if isKnownValue(issuer) {
-		if v := issuer.ValueString(); v == "" {
-			problems = append(problems, trustPolicyProblem{"issuer", "The issuer URL is required."})
-		} else if _, err := url.ParseRequestURI(v); err != nil {
-			problems = append(problems, trustPolicyProblem{"issuer", fmt.Sprintf("%q is not a valid issuer URL.", v)})
-		}
-	}
-	isGlob := false
-	if isKnownValue(boundClaimsType) {
-		switch boundClaimsType.ValueString() {
-		case boundClaimsTypeString:
-		case boundClaimsTypeGlob:
-			isGlob = true
-		default:
-			problems = append(problems, trustPolicyProblem{"bound_claims_type",
-				fmt.Sprintf("bound_claims_type must be %s or %s, got %q.", boundClaimsTypeString, boundClaimsTypeGlob,
-					boundClaimsType.ValueString())})
-		}
-	}
-	if !boundClaims.IsNull() && !boundClaims.IsUnknown() {
-		if len(boundClaims.Elements()) == 0 {
-			problems = append(problems, trustPolicyProblem{"bound_claims", "A trust policy needs at least one bound claim."})
-		}
-		if isGlob {
-			for k, v := range boundClaims.Elements() {
-				if s, ok := v.(types.String); ok && isKnownValue(s) && s.ValueString() == "*" {
-					problems = append(problems, trustPolicyProblem{"bound_claims",
-						fmt.Sprintf("The claim %q cannot be only the wildcard character * in a GLOB trust policy.", k)})
-				}
-			}
-		}
-	}
-	return problems
 }
 
 func (t *serviceAccountResource) Create(ctx context.Context,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -17,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/hcl/config"
@@ -107,9 +109,12 @@ func (t *pipelineTemplateResource) Schema(_ context.Context, _ resource.SchemaRe
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"semantic_version": schema.StringAttribute{
-				MarkdownDescription: "The semantic version of the pipeline template, for example `1.0.0`.",
+				MarkdownDescription: "The semantic version of the pipeline template, for example 1.0.0.",
 				Description:         "The semantic version of the pipeline template, for example 1.0.0.",
 				Required:            true,
 				PlanModifiers: []planmodifier.String{
@@ -117,7 +122,7 @@ func (t *pipelineTemplateResource) Schema(_ context.Context, _ resource.SchemaRe
 				},
 			},
 			"hcl_data": schema.StringAttribute{
-				MarkdownDescription: "The HCL content of the pipeline template. A change needs a new `semantic_version`.",
+				MarkdownDescription: "The HCL content of the pipeline template. A change needs a new semantic_version.",
 				Description:         "The HCL content of the pipeline template. A change needs a new semantic_version.",
 				Required:            true,
 				// An uploaded template cannot be changed.
@@ -126,14 +131,18 @@ func (t *pipelineTemplateResource) Schema(_ context.Context, _ resource.SchemaRe
 				},
 			},
 			"visibility": schema.StringAttribute{
-				MarkdownDescription: "Who can use the pipeline template: `PROJECT`, `ORGANIZATION` or `GLOBAL`. " +
-					"Defaults to `PROJECT`.",
+				MarkdownDescription: "Who can use the pipeline template: PROJECT, ORGANIZATION or GLOBAL. " +
+					"Defaults to PROJECT.",
 				Description: "Who can use the pipeline template: PROJECT, ORGANIZATION or GLOBAL. " +
 					"Defaults to PROJECT.",
 				Optional: true,
 				Computed: true,
 				// Removing the visibility from the configuration plans the default, so the update resets it.
 				Default: stringdefault.StaticString(defaultVisibility),
+				Validators: []validator.String{
+					stringvalidator.OneOf(pb.Visibility_PROJECT.String(), pb.Visibility_ORGANIZATION.String(),
+						pb.Visibility_GLOBAL.String()),
+				},
 			},
 			"labels": schema.MapAttribute{
 				MarkdownDescription: "Labels of the pipeline template.",
@@ -156,61 +165,6 @@ func (t *pipelineTemplateResource) Configure(_ context.Context,
 		return
 	}
 	t.client = req.ProviderData.(*client.Client)
-}
-
-// ValidateConfig rejects at plan time what Phobos would refuse at apply: a name or a semantic
-// version it does not accept, an unknown visibility, and HCL that does not decode. The HCL is
-// decoded as "phobos pipeline validate" decodes it, without the plugin checks, which need the
-// server. Otherwise a replacement would delete the old version before the create fails. A
-// value unknown until apply is not checked.
-func (t *pipelineTemplateResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
-) {
-	var cfg PipelineTemplateModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	validatePhobosName(cfg.Name, path.Root("name"), &resp.Diagnostics)
-	if isKnownValue(cfg.SemanticVersion) {
-		if err := checkStrictSemver(cfg.SemanticVersion.ValueString()); err != nil {
-			resp.Diagnostics.AddAttributeError(path.Root("semantic_version"), "Invalid semantic version", err.Error())
-		}
-	}
-	if isKnownValue(cfg.Visibility) {
-		if _, ok := pb.Visibility_value[cfg.Visibility.ValueString()]; !ok {
-			resp.Diagnostics.AddAttributeError(path.Root("visibility"), "Invalid visibility",
-				fmt.Sprintf("%q is not one of PROJECT, ORGANIZATION or GLOBAL.", cfg.Visibility.ValueString()))
-		}
-	}
-	if isKnownValue(cfg.HCLData) {
-		if err := decodePipelineTemplate(cfg.HCLData.ValueString()); err != nil {
-			resp.Diagnostics.AddAttributeError(path.Root("hcl_data"), "Invalid pipeline template", err.Error())
-		}
-	}
-}
-
-// checkStrictSemver accepts only a full semantic version. Phobos parses the version leniently
-// and stores it normalized, so "1.0" would be stored as "1.0.0" and show as a change on every plan.
-func checkStrictSemver(v string) error {
-	if _, err := semver.StrictNewVersion(v); err != nil {
-		return fmt.Errorf("%q is not a semantic version such as 1.0.0: %w", v, err)
-	}
-	return nil
-}
-
-// decodePipelineTemplate decodes the HCL of a pipeline template, as "phobos pipeline validate"
-// does before its plugin checks. Variables without a value are unknown, not an error.
-func decodePipelineTemplate(data string) error {
-	_, _, err := config.NewPipelineTemplate(bytes.NewReader([]byte(data)), validationContextBuilder)
-	return err
-}
-
-// validationContextBuilder builds the evaluation context the Phobos CLI uses to validate a
-// template offline: no variable values, and variables left unknown.
-func validationContextBuilder(variableBlocks map[string]hcl.Body) (eval.ContextBuilder, error) {
-	return eval.NewContextBuilder(validate.NewValidationContextData(nil), variableBlocks, eval.WithUnknownVars())
 }
 
 // ModifyPlan forces a replacement only when project_id moves to a different object, and
@@ -246,59 +200,26 @@ func isContentChangeWithoutNewVersion(state, plan PipelineTemplateModel) bool {
 		state.Name.Equal(plan.Name) && state.SemanticVersion.Equal(plan.SemanticVersion)
 }
 
-func (t *pipelineTemplateResource) Create(ctx context.Context,
-	req resource.CreateRequest, resp *resource.CreateResponse,
-) {
-	var template PipelineTemplateModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &template)...)
-	if resp.Diagnostics.HasError() {
-		return
+// checkStrictSemver accepts only a full semantic version. Phobos parses the version leniently
+// and stores it normalized, so "1.0" would be stored as "1.0.0" and show as a change on every plan.
+func checkStrictSemver(v string) error {
+	if _, err := semver.StrictNewVersion(v); err != nil {
+		return fmt.Errorf("%q is not a semantic version such as 1.0.0: %w", v, err)
 	}
+	return nil
+}
 
-	labels := map[string]string{}
-	resp.Diagnostics.Append(template.Labels.ElementsAs(ctx, &labels, false)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+// decodePipelineTemplate decodes the HCL of a pipeline template, as "phobos pipeline validate"
+// does before its plugin checks. Variables without a value are unknown, not an error.
+func decodePipelineTemplate(data string) error {
+	_, _, err := config.NewPipelineTemplate(bytes.NewReader([]byte(data)), validationContextBuilder)
+	return err
+}
 
-	// Visibility is always sent: an unset proto enum is GLOBAL.
-	created, err := t.client.PipelineTemplatesClient.CreatePipelineTemplate(ctx,
-		&pb.CreatePipelineTemplateRequest{
-			ProjId:          template.ProjectID.ValueString(),
-			Versioned:       true,
-			Name:            new(template.Name.ValueString()),
-			SemanticVersion: new(template.SemanticVersion.ValueString()),
-			Visibility:      new(pb.Visibility(pb.Visibility_value[template.Visibility.ValueString()])),
-			Labels:          labels,
-		})
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Error creating pipeline template",
-			err.Error(),
-		)
-		return
-	}
-
-	uploaded, err := t.upload(ctx, created.Metadata.Id, template.HCLData.ValueString())
-	if err != nil {
-		// The template exists but is unusable. Delete it, so a corrected apply can create the
-		// same version again.
-		if _, dErr := t.client.PipelineTemplatesClient.DeletePipelineTemplate(ctx,
-			&pb.DeletePipelineTemplateRequest{Id: created.Metadata.Id}); dErr != nil {
-			err = errors.Join(err, fmt.Errorf("deleting the failed pipeline template %s: %w", created.Metadata.Id, dErr))
-		}
-		resp.Diagnostics.AddError(
-			"Error uploading pipeline template",
-			err.Error(),
-		)
-		return
-	}
-
-	plannedProjectID := template.ProjectID
-	t.copyPipelineTemplate(uploaded, &template)
-	// The API acted on the planned reference, so the planned form is kept.
-	template.ProjectID = keepPlanned(plannedProjectID, uploaded.ProjId)
-	resp.Diagnostics.Append(resp.State.Set(ctx, template)...)
+// validationContextBuilder builds the evaluation context the Phobos CLI uses to validate a
+// template offline: no variable values, and variables left unknown.
+func validationContextBuilder(variableBlocks map[string]hcl.Body) (eval.ContextBuilder, error) {
+	return eval.NewContextBuilder(validate.NewValidationContextData(nil), variableBlocks, eval.WithUnknownVars())
 }
 
 // upload streams the HCL to a created pipeline template and reads it back. Phobos reports
@@ -356,6 +277,107 @@ func sendInChunks(data []byte, send func(chunk []byte) error) error {
 	return nil
 }
 
+// readData downloads the HCL content of a pipeline template.
+func (t *pipelineTemplateResource) readData(ctx context.Context, id string) (string, error) {
+	stream, err := t.client.PipelineTemplatesClient.GetPipelineTemplateData(ctx,
+		&pb.GetPipelineTemplateDataRequest{Id: id})
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	for {
+		chunk, rErr := stream.Recv()
+		if errors.Is(rErr, io.EOF) {
+			return buf.String(), nil
+		}
+		if rErr != nil {
+			return "", rErr
+		}
+		buf.Write(chunk.ChunkData)
+	}
+}
+
+// ValidateConfig rejects at plan time what Phobos would refuse at apply: a semantic version it
+// does not accept, and HCL that does not decode. The HCL is
+// decoded as "phobos pipeline validate" decodes it, without the plugin checks, which need the
+// server. Otherwise a replacement would delete the old version before the create fails. A
+// value unknown until apply is not checked.
+func (t *pipelineTemplateResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	var cfg PipelineTemplateModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if isKnownValue(cfg.SemanticVersion) {
+		if err := checkStrictSemver(cfg.SemanticVersion.ValueString()); err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("semantic_version"), "Invalid semantic version", err.Error())
+		}
+	}
+	if isKnownValue(cfg.HCLData) {
+		if err := decodePipelineTemplate(cfg.HCLData.ValueString()); err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("hcl_data"), "Invalid pipeline template", err.Error())
+		}
+	}
+}
+
+func (t *pipelineTemplateResource) Create(ctx context.Context,
+	req resource.CreateRequest, resp *resource.CreateResponse,
+) {
+	var template PipelineTemplateModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &template)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	labels := map[string]string{}
+	resp.Diagnostics.Append(template.Labels.ElementsAs(ctx, &labels, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// Visibility is always sent: an unset proto enum is GLOBAL.
+	created, err := t.client.PipelineTemplatesClient.CreatePipelineTemplate(ctx,
+		&pb.CreatePipelineTemplateRequest{
+			ProjId:          template.ProjectID.ValueString(),
+			Versioned:       true,
+			Name:            new(template.Name.ValueString()),
+			SemanticVersion: new(template.SemanticVersion.ValueString()),
+			Visibility:      new(pb.Visibility(pb.Visibility_value[template.Visibility.ValueString()])),
+			Labels:          labels,
+		})
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Error creating pipeline template",
+			err.Error(),
+		)
+		return
+	}
+
+	uploaded, err := t.upload(ctx, created.Metadata.Id, template.HCLData.ValueString())
+	if err != nil {
+		// The template exists but is unusable. Delete it, so a corrected apply can create the
+		// same version again.
+		if _, dErr := t.client.PipelineTemplatesClient.DeletePipelineTemplate(ctx,
+			&pb.DeletePipelineTemplateRequest{Id: created.Metadata.Id}); dErr != nil {
+			err = errors.Join(err, fmt.Errorf("deleting the failed pipeline template %s: %w", created.Metadata.Id, dErr))
+		}
+		resp.Diagnostics.AddError(
+			"Error uploading pipeline template",
+			err.Error(),
+		)
+		return
+	}
+
+	plannedProjectID := template.ProjectID
+	t.copyPipelineTemplate(uploaded, &template)
+	// The API acted on the planned reference, so the planned form is kept.
+	template.ProjectID = keepPlanned(plannedProjectID, uploaded.ProjId)
+	resp.Diagnostics.Append(resp.State.Set(ctx, template)...)
+}
+
 func (t *pipelineTemplateResource) Read(ctx context.Context,
 	req resource.ReadRequest, resp *resource.ReadResponse,
 ) {
@@ -402,26 +424,6 @@ func (t *pipelineTemplateResource) Read(ctx context.Context,
 	parts := prnutil.MustParseAny(found.Metadata.Prn).PathParts()
 	state.ProjectID = keepOrRefresh(state.ProjectID, found.ProjId, prnutil.TypeProject.Build(parts[0], parts[1]))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-}
-
-// readData downloads the HCL content of a pipeline template.
-func (t *pipelineTemplateResource) readData(ctx context.Context, id string) (string, error) {
-	stream, err := t.client.PipelineTemplatesClient.GetPipelineTemplateData(ctx,
-		&pb.GetPipelineTemplateDataRequest{Id: id})
-	if err != nil {
-		return "", err
-	}
-	var buf bytes.Buffer
-	for {
-		chunk, rErr := stream.Recv()
-		if errors.Is(rErr, io.EOF) {
-			return buf.String(), nil
-		}
-		if rErr != nil {
-			return "", rErr
-		}
-		buf.Write(chunk.ChunkData)
-	}
 }
 
 func (t *pipelineTemplateResource) Update(ctx context.Context,

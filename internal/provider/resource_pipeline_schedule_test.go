@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
@@ -182,9 +183,9 @@ resource "phobos_pipeline_schedule" "ps" {
 }
 
 // TestValidatePipelineSchedule checks the plan-time rules taken from Phobos's pipeline
-// schedule model. A value unknown until apply is not checked.
+// schedule model. A value unknown until apply is not checked; the enums, the name and the
+// description are left to their attribute validators.
 func TestValidatePipelineSchedule(t *testing.T) {
-	ctx := context.Background()
 	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 	s := types.StringValue
 	null := types.StringNull()
@@ -221,13 +222,11 @@ func TestValidatePipelineSchedule(t *testing.T) {
 		{"deployment", base(func(m *PipelineScheduleModel) {
 			m.PipelineType, m.EnvironmentName = s("DEPLOYMENT"), s("dev")
 		}), false},
-		{"invalid name", base(func(m *PipelineScheduleModel) { m.Name = s("S1") }), true},
-		{"long description", base(func(m *PipelineScheduleModel) {
-			m.Description = s(fmt.Sprintf("%101s", "x"))
-		}), true},
 		{"deployment without environment", base(func(m *PipelineScheduleModel) { m.PipelineType = s("DEPLOYMENT") }), true},
 		{"runbook with environment", base(func(m *PipelineScheduleModel) { m.EnvironmentName = s("dev") }), true},
-		{"release lifecycle type", base(func(m *PipelineScheduleModel) { m.PipelineType = s("RELEASE_LIFECYCLE") }), true},
+		{"invalid type left to the type validator", base(func(m *PipelineScheduleModel) {
+			m.PipelineType = s("RELEASE_LIFECYCLE")
+		}), false},
 		{"both schedule types", base(func(m *PipelineScheduleModel) { m.ScheduledAt = s("2030-01-01T09:00:00Z") }), true},
 		{"no schedule type", base(func(m *PipelineScheduleModel) { m.CronExpression = null }), true},
 		{"time zone without cron", base(func(m *PipelineScheduleModel) {
@@ -239,7 +238,6 @@ func TestValidatePipelineSchedule(t *testing.T) {
 		{"invalid scheduled_at", base(func(m *PipelineScheduleModel) {
 			m.CronExpression, m.ScheduledAt = null, s("2030-01-01 09:00")
 		}), true},
-		{"invalid category", base(func(m *PipelineScheduleModel) { m.Variables = vars("TERRAFORM") }), true},
 		{"unknown values", base(func(m *PipelineScheduleModel) {
 			m.Name, m.PipelineType, m.CronExpression, m.ScheduledAt = unknown, unknown, unknown, unknown
 			m.Variables = types.SetUnknown(pipelineScheduleVariableType)
@@ -249,7 +247,8 @@ func TestValidatePipelineSchedule(t *testing.T) {
 		}), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			diags := validatePipelineSchedule(ctx, tc.model, now)
+			var diags diag.Diagnostics
+			validatePipelineSchedule(tc.model, now, &diags)
 			if got := diags.HasError(); got != tc.wantError {
 				t.Fatalf("HasError = %v, want %v: %v", got, tc.wantError, diags)
 			}

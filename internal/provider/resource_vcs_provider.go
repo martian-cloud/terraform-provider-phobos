@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
@@ -106,6 +108,9 @@ func (t *vcsProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
+				},
 			},
 			"description": schema.StringAttribute{
 				MarkdownDescription: "A description of the VCS provider.",
@@ -115,10 +120,13 @@ func (t *vcsProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 				// Without a Default, removing the description from the configuration would plan the
 				// prior value and leave it in Phobos. "" is what Phobos stores when none is set.
 				Default: stringdefault.StaticString(""),
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(phobosMaxDescriptionLength),
+				},
 			},
 			"organization_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the organization that owns the VCS provider. " +
-					"Set either `organization_id` or `project_id`.",
+					"Set either organization_id or project_id.",
 				Description: "The ID or PRN of the organization that owns the VCS provider. " +
 					"Set either organization_id or project_id.",
 				Optional: true,
@@ -127,7 +135,7 @@ func (t *vcsProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"project_id": schema.StringAttribute{
 				MarkdownDescription: "The ID or PRN of the project that owns the VCS provider. " +
-					"Set either `organization_id` or `project_id`.",
+					"Set either organization_id or project_id.",
 				Description: "The ID or PRN of the project that owns the VCS provider. " +
 					"Set either organization_id or project_id.",
 				Optional: true,
@@ -151,37 +159,43 @@ func (t *vcsProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 				},
 			},
 			"type": schema.StringAttribute{
-				MarkdownDescription: "The type of the VCS provider: `GITLAB` or `GITHUB`.",
+				MarkdownDescription: "The type of the VCS provider: GITLAB or GITHUB.",
 				Description:         "The type of the VCS provider: GITLAB or GITHUB.",
 				Required:            true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.OneOf(pb.VcsProviderType_GITLAB.String(), pb.VcsProviderType_GITHUB.String()),
+				},
 			},
 			"auth_type": schema.StringAttribute{
-				MarkdownDescription: "How Phobos authenticates to the VCS host: `ACCESS_TOKEN` or `OAUTH`.",
+				MarkdownDescription: "How Phobos authenticates to the VCS host: ACCESS_TOKEN or OAUTH.",
 				Description:         "How Phobos authenticates to the VCS host: ACCESS_TOKEN or OAUTH.",
 				Required:            true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.OneOf(pb.VcsProviderAuthType_ACCESS_TOKEN.String(), pb.VcsProviderAuthType_OAUTH.String()),
+				},
 			},
 			"personal_access_token": schema.StringAttribute{
-				MarkdownDescription: "The access token for the `ACCESS_TOKEN` type. Write-only: Phobos never returns it.",
+				MarkdownDescription: "The access token for the ACCESS_TOKEN type. Write-only: Phobos never returns it.",
 				Description:         "The access token for the ACCESS_TOKEN type. Write-only: Phobos never returns it.",
 				Optional:            true,
 				Sensitive:           true,
 				// Can be updated in place, so no RequiresReplace plan modifier.
 			},
 			"oauth_client_id": schema.StringAttribute{
-				MarkdownDescription: "The OAuth application's client ID for the `OAUTH` type. Write-only: Phobos never returns it.",
+				MarkdownDescription: "The OAuth application's client ID for the OAUTH type. Write-only: Phobos never returns it.",
 				Description:         "The OAuth application's client ID for the OAUTH type. Write-only: Phobos never returns it.",
 				Optional:            true,
 				Sensitive:           true,
 				// Can be updated in place, so no RequiresReplace plan modifier.
 			},
 			"oauth_client_secret": schema.StringAttribute{
-				MarkdownDescription: "The OAuth application's client secret for the `OAUTH` type. Write-only: Phobos never returns it.",
+				MarkdownDescription: "The OAuth application's client secret for the OAUTH type. Write-only: Phobos never returns it.",
 				Description:         "The OAuth application's client secret for the OAUTH type. Write-only: Phobos never returns it.",
 				Optional:            true,
 				Sensitive:           true,
@@ -189,7 +203,7 @@ func (t *vcsProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"extra_oauth_scopes": schema.SetAttribute{
 				ElementType:         types.StringType,
-				MarkdownDescription: "OAuth scopes requested in addition to the type's defaults, for the `OAUTH` type. At most 40.",
+				MarkdownDescription: "OAuth scopes requested in addition to the type's defaults, for the OAUTH type. At most 40.",
 				Description:         "OAuth scopes requested in addition to the type's defaults, for the OAUTH type. At most 40.",
 				Optional:            true,
 				Computed:            true,
@@ -199,7 +213,7 @@ func (t *vcsProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Default: setdefault.StaticValue(types.SetValueMust(types.StringType, []attr.Value{})),
 			},
 			"oauth_authorization_url": schema.StringAttribute{
-				MarkdownDescription: "For the `OAUTH` type, the URL to open in a browser to authorize Phobos after " +
+				MarkdownDescription: "For the OAUTH type, the URL to open in a browser to authorize Phobos after " +
 					"the VCS provider is created. Only known after create: empty after an import.",
 				Description: "For the OAUTH type, the URL to open in a browser to authorize Phobos after " +
 					"the VCS provider is created. Only known after create: empty after an import.",
@@ -223,47 +237,24 @@ func (t *vcsProviderResource) Configure(_ context.Context,
 	t.client = req.ProviderData.(*client.Client)
 }
 
-// ValidateConfig checks at plan time the rules Phobos enforces at apply, so a replacement
-// cannot delete the old VCS provider and then fail to create the new one. Values unknown
-// until apply are not checked.
-func (t *vcsProviderResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+// ModifyPlan forces a replacement only when organization_id or project_id moves to a
+// different object. A switch between an ID and a PRN of the same object is an in-place update.
+func (t *vcsProviderResource) ModifyPlan(ctx context.Context,
+	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
 ) {
-	var config VCSProviderModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	for _, e := range validateVCSProvider(config) {
-		resp.Diagnostics.AddAttributeError(e.path, e.summary, e.detail)
-	}
+	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
+	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
 }
 
-// validateVCSProvider returns the rule violations in a VCS provider configuration.
-func validateVCSProvider(config VCSProviderModel) []attributeError {
-	var errs []attributeError
+// validateVCSProvider checks the rules that span several attributes of a VCS provider
+// configuration. The enums are checked by their attribute validators.
+func validateVCSProvider(config VCSProviderModel, diags *diag.Diagnostics) {
 	add := func(attribute, summary, detail string) {
-		errs = append(errs, attributeError{path.Root(attribute), summary, detail})
+		diags.AddAttributeError(path.Root(attribute), summary, detail)
 	}
 
-	if problem := phobosNameProblem(config.Name); problem != "" {
-		add("name", "Invalid name", problem)
-	}
-	if problem := phobosDescriptionProblem(config.Description); problem != "" {
-		add("description", "Invalid description", problem)
-	}
-
-	// Phobos has no global VCS providers, so exactly one owner is required.
-	if config.OrganizationID.IsNull() == config.ProjectID.IsNull() {
-		add("organization_id", "Exactly one owner is required",
-			"Set either organization_id, for a VCS provider of the organization, or project_id, for one of the project.")
-	}
-
-	if isKnownValue(config.Type) {
-		if v := config.Type.ValueString(); v != pb.VcsProviderType_GITLAB.String() && v != pb.VcsProviderType_GITHUB.String() {
-			add("type", "Invalid VCS provider type", fmt.Sprintf("%q is not a valid type. Use GITLAB or GITHUB.", v))
-		}
-	}
+	// Phobos has no global VCS providers, so one of organization_id and project_id is required.
+	validateScope(config.OrganizationID, config.ProjectID, true, diags)
 
 	if isKnownValue(config.URL) {
 		if err := validateVCSProviderURL(config.URL.ValueString()); err != nil {
@@ -277,7 +268,7 @@ func validateVCSProvider(config VCSProviderModel) []attributeError {
 	}
 
 	if !isKnownValue(config.AuthType) {
-		return errs
+		return
 	}
 	switch config.AuthType.ValueString() {
 	case vcsAuthTypeOAuth:
@@ -306,11 +297,7 @@ func validateVCSProvider(config VCSProviderModel) []attributeError {
 			add("extra_oauth_scopes", "OAuth scopes not allowed",
 				"The ACCESS_TOKEN type does not use extra_oauth_scopes. Remove them.")
 		}
-	default:
-		add("auth_type", "Invalid auth type", fmt.Sprintf("%q is not a valid auth type. Use ACCESS_TOKEN or OAUTH.",
-			config.AuthType.ValueString()))
 	}
-	return errs
 }
 
 // validateVCSProviderURL applies the parsing Phobos applies to a VCS host URL. A trailing
@@ -326,13 +313,18 @@ func validateVCSProviderURL(v string) error {
 	return nil
 }
 
-// ModifyPlan forces a replacement only when organization_id or project_id moves to a
-// different object. A switch between an ID and a PRN of the same object is an in-place update.
-func (t *vcsProviderResource) ModifyPlan(ctx context.Context,
-	req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse,
+// ValidateConfig checks at plan time the rules Phobos enforces at apply, so a replacement
+// cannot delete the old VCS provider and then fail to create the new one. Values unknown
+// until apply are not checked.
+func (t *vcsProviderResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
 ) {
-	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("organization_id"), prnutil.TypeOrganization)
-	requireReplaceIfDifferentObject(ctx, t.client, req, resp, path.Root("project_id"), prnutil.TypeProject)
+	var config VCSProviderModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	validateVCSProvider(config, &resp.Diagnostics)
 }
 
 func (t *vcsProviderResource) Create(ctx context.Context,

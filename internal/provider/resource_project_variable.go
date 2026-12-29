@@ -6,11 +6,14 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
@@ -79,8 +82,8 @@ func (t *projectVariableResource) Schema(_ context.Context, _ resource.SchemaReq
 		Description:         description,
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				MarkdownDescription: "String identifier of the project variable: the project's ID, a `/`, then " +
-					"`<pipeline_type>:<environment_scope>:<key>`.",
+				MarkdownDescription: "String identifier of the project variable: the project's ID, a /, then " +
+					"<pipeline_type>:<environment_scope>:<key>.",
 				Description: "String identifier of the project variable: the project's ID, a /, then " +
 					"<pipeline_type>:<environment_scope>:<key>.",
 				Computed: true,
@@ -98,12 +101,15 @@ func (t *projectVariableResource) Schema(_ context.Context, _ resource.SchemaReq
 				// switch between the project's ID and its PRN is an in-place update.
 			},
 			"key": schema.StringAttribute{
-				MarkdownDescription: "The variable's key: lowercase letters, digits, `-` and `_`, at most 64 characters.",
+				MarkdownDescription: "The variable's key: lowercase letters, digits, - and _, at most 64 characters.",
 				Description:         "The variable's key: lowercase letters, digits, - and _, at most 64 characters.",
 				Required:            true,
 				// The key identifies the variable in its project, so a change is a new variable.
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(phobosNameRegex, phobosNameRegexMessage),
 				},
 			},
 			"value": schema.StringAttribute{
@@ -113,16 +119,19 @@ func (t *projectVariableResource) Schema(_ context.Context, _ resource.SchemaReq
 				// Can be updated in place, so no RequiresReplace plan modifier.
 			},
 			"pipeline_type": schema.StringAttribute{
-				MarkdownDescription: "The pipelines the variable is for: `DEPLOYMENT` or `RUNBOOK`.",
+				MarkdownDescription: "The pipelines the variable is for: DEPLOYMENT or RUNBOOK.",
 				Description:         "The pipelines the variable is for: DEPLOYMENT or RUNBOOK.",
 				Required:            true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.String{
+					stringvalidator.OneOf(pb.PipelineType_DEPLOYMENT.String(), pb.PipelineType_RUNBOOK.String()),
+				},
 			},
 			"environment_scope": schema.StringAttribute{
-				MarkdownDescription: "For a `DEPLOYMENT` variable, the environment it applies to, or `*` for all " +
-					"environments. Defaults to `*`. A `RUNBOOK` variable has no environment scope: leave it unset or `\"\"`.",
+				MarkdownDescription: "For a DEPLOYMENT variable, the environment it applies to, or * for all " +
+					"environments. Defaults to *. A RUNBOOK variable has no environment scope: leave it unset or \"\".",
 				Description: "For a DEPLOYMENT variable, the environment it applies to, or * for all " +
 					"environments. Defaults to *. A RUNBOOK variable has no environment scope: leave it unset or \"\".",
 				Optional: true,
@@ -143,77 +152,6 @@ func (t *projectVariableResource) Configure(_ context.Context,
 		return
 	}
 	t.client = req.ProviderData.(*client.Client)
-}
-
-// ValidateConfig checks at plan time the rules Phobos enforces on a variable at apply, so a
-// replacement cannot delete the old variable and then fail to create the new one. Values
-// unknown until apply are not checked.
-func (t *projectVariableResource) ValidateConfig(ctx context.Context,
-	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
-) {
-	var config ProjectVariableModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	for _, e := range validateProjectVariable(config) {
-		resp.Diagnostics.AddAttributeError(e.path, e.summary, e.detail)
-	}
-}
-
-// attributeError is one ValidateConfig finding, kept apart from the diagnostics so the rules
-// can be unit tested.
-type attributeError struct {
-	path    path.Path
-	summary string
-	detail  string
-}
-
-// validateProjectVariable returns the rule violations in a project variable configuration.
-func validateProjectVariable(config ProjectVariableModel) []attributeError {
-	var errs []attributeError
-	if isKnownValue(config.Key) && !phobosNameRegex.MatchString(config.Key.ValueString()) {
-		errs = append(errs, attributeError{path.Root("key"), "Invalid project variable key",
-			fmt.Sprintf("%q is not a valid key. A key may contain only lowercase letters, digits, - and _, "+
-				"cannot start or end with - or _, and is at most 64 characters.", config.Key.ValueString())})
-	}
-	if isKnownValue(config.Value) && len(config.Value.ValueString()) > projectVariableMaxValueLength {
-		errs = append(errs, attributeError{path.Root("value"), "Project variable value too long",
-			fmt.Sprintf("The value is %d characters long; Phobos accepts at most %d.",
-				len(config.Value.ValueString()), projectVariableMaxValueLength)})
-	}
-	if !isKnownValue(config.PipelineType) {
-		return errs
-	}
-	scope := config.EnvironmentScope
-	switch config.PipelineType.ValueString() {
-	case pipelineTypeDeployment:
-		if !isKnownValue(scope) {
-			break
-		}
-		if v := scope.ValueString(); v != projectVariableScopeAll && !phobosNameRegex.MatchString(v) {
-			errs = append(errs, attributeError{path.Root("environment_scope"), "Invalid environment scope",
-				fmt.Sprintf("%q is not a valid environment scope for a DEPLOYMENT variable. Use * for all "+
-					"environments, or an environment name.", v)})
-		}
-	case pipelineTypeRunbook:
-		if isKnownValue(scope) && scope.ValueString() != "" {
-			errs = append(errs, attributeError{path.Root("environment_scope"), "Invalid environment scope",
-				"A RUNBOOK variable has no environment scope. Remove environment_scope, or set it to \"\"."})
-		}
-	default:
-		errs = append(errs, attributeError{path.Root("pipeline_type"), "Invalid pipeline type",
-			fmt.Sprintf("%q is not a valid pipeline type. Use DEPLOYMENT or RUNBOOK.", config.PipelineType.ValueString())})
-	}
-	return errs
-}
-
-// defaultEnvironmentScope returns the environment scope Phobos needs when none is configured.
-func defaultEnvironmentScope(pipelineType string) string {
-	if pipelineType == pipelineTypeDeployment {
-		return projectVariableScopeAll
-	}
-	return ""
 }
 
 // ModifyPlan plans the default environment scope, forces a replacement when the environment
@@ -278,6 +216,58 @@ func lockProjectVariables(projectGID string) func() {
 	projectVariableLocks.Unlock()
 	m.Lock()
 	return m.Unlock
+}
+
+// validateProjectVariable checks the value length and the environment scope a pipeline type
+// allows. The key and pipeline_type are checked by their attribute validators.
+func validateProjectVariable(config ProjectVariableModel, diags *diag.Diagnostics) {
+	if isKnownValue(config.Value) && len(config.Value.ValueString()) > projectVariableMaxValueLength {
+		diags.AddAttributeError(path.Root("value"), "Project variable value too long",
+			fmt.Sprintf("The value is %d characters long; Phobos accepts at most %d.",
+				len(config.Value.ValueString()), projectVariableMaxValueLength))
+	}
+	if !isKnownValue(config.PipelineType) {
+		return
+	}
+	scope := config.EnvironmentScope
+	switch config.PipelineType.ValueString() {
+	case pipelineTypeDeployment:
+		if !isKnownValue(scope) {
+			break
+		}
+		if v := scope.ValueString(); v != projectVariableScopeAll && !phobosNameRegex.MatchString(v) {
+			diags.AddAttributeError(path.Root("environment_scope"), "Invalid environment scope",
+				fmt.Sprintf("%q is not a valid environment scope for a DEPLOYMENT variable. Use * for all "+
+					"environments, or an environment name.", v))
+		}
+	case pipelineTypeRunbook:
+		if isKnownValue(scope) && scope.ValueString() != "" {
+			diags.AddAttributeError(path.Root("environment_scope"), "Invalid environment scope",
+				"A RUNBOOK variable has no environment scope. Remove environment_scope, or set it to \"\".")
+		}
+	}
+}
+
+// defaultEnvironmentScope returns the environment scope Phobos needs when none is configured.
+func defaultEnvironmentScope(pipelineType string) string {
+	if pipelineType == pipelineTypeDeployment {
+		return projectVariableScopeAll
+	}
+	return ""
+}
+
+// ValidateConfig checks at plan time the rules Phobos enforces on a variable at apply, so a
+// replacement cannot delete the old variable and then fail to create the new one. Values
+// unknown until apply are not checked.
+func (t *projectVariableResource) ValidateConfig(ctx context.Context,
+	req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse,
+) {
+	var config ProjectVariableModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	validateProjectVariable(config, &resp.Diagnostics)
 }
 
 func (t *projectVariableResource) Create(ctx context.Context,
