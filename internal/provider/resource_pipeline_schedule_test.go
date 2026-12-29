@@ -238,6 +238,10 @@ func TestValidatePipelineSchedule(t *testing.T) {
 		{"invalid scheduled_at", base(func(m *PipelineScheduleModel) {
 			m.CronExpression, m.ScheduledAt = null, s("2030-01-01 09:00")
 		}), true},
+		{"empty time zone", base(func(m *PipelineScheduleModel) { m.CronTimezone = s("") }), false},
+		{"empty time zone without cron", base(func(m *PipelineScheduleModel) {
+			m.CronExpression, m.ScheduledAt, m.CronTimezone = null, s("2030-01-01T09:00:00Z"), s("")
+		}), false},
 		{"unknown values", base(func(m *PipelineScheduleModel) {
 			m.Name, m.PipelineType, m.CronExpression, m.ScheduledAt = unknown, unknown, unknown, unknown
 			m.Variables = types.SetUnknown(pipelineScheduleVariableType)
@@ -251,6 +255,30 @@ func TestValidatePipelineSchedule(t *testing.T) {
 			validatePipelineSchedule(tc.model, now, &diags)
 			if got := diags.HasError(); got != tc.wantError {
 				t.Fatalf("HasError = %v, want %v: %v", got, tc.wantError, diags)
+			}
+		})
+	}
+}
+
+func TestKeepEmptyTimezone(t *testing.T) {
+	empty, zone := "", "Europe/Warsaw"
+	for _, tc := range []struct {
+		name  string
+		prior types.String
+		api   *string
+		want  types.String
+	}{
+		{"empty kept while the API has none", types.StringValue(""), nil, types.StringValue("")},
+		{"empty kept while the API has empty", types.StringValue(""), &empty, types.StringValue("")},
+		{"null while the API has none", types.StringNull(), nil, types.StringNull()},
+		{"null while the API has empty", types.StringNull(), &empty, types.StringNull()},
+		{"API zone taken", types.StringValue(""), &zone, types.StringValue(zone)},
+		{"API zone replaces another", types.StringValue("UTC"), &zone, types.StringValue(zone)},
+		{"removed in the API", types.StringValue(zone), nil, types.StringNull()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := keepEmptyTimezone(tc.prior, tc.api); !got.Equal(tc.want) {
+				t.Fatalf("keepEmptyTimezone(%v, %v) = %v, want %v", tc.prior, tc.api, got, tc.want)
 			}
 		})
 	}

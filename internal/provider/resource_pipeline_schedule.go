@@ -168,9 +168,9 @@ func (t *pipelineScheduleResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"cron_timezone": schema.StringAttribute{
 				MarkdownDescription: "The IANA time zone of cron_expression, for example Europe/Warsaw. " +
-					"Phobos uses UTC when it is not set.",
+					"Phobos uses UTC when it is not set or \"\". Not allowed with scheduled_at.",
 				Description: "The IANA time zone of cron_expression, for example Europe/Warsaw. " +
-					"Phobos uses UTC when it is not set.",
+					"Phobos uses UTC when it is not set or \"\". Not allowed with scheduled_at.",
 				Optional: true,
 			},
 			"scheduled_at": schema.StringAttribute{
@@ -283,7 +283,9 @@ func validatePipelineSchedule(cfg PipelineScheduleModel, now time.Time, diags *d
 		diags.AddAttributeError(path.Root("cron_expression"), "Invalid schedule",
 			"Set exactly one of cron_expression (a recurring schedule) and scheduled_at (a one-time schedule).")
 	}
-	if !cfg.CronTimezone.IsNull() && !cfg.CronTimezone.IsUnknown() && cfg.CronExpression.IsNull() {
+	// Phobos takes "" as no time zone. It accepts a time zone on a one-time schedule at create,
+	// but clears it on every update, so the provider could never keep it.
+	if isKnownValue(cfg.CronTimezone) && cfg.CronTimezone.ValueString() != "" && cfg.CronExpression.IsNull() {
 		diags.AddAttributeError(path.Root("cron_timezone"), "Unexpected cron time zone",
 			"cron_timezone applies only to a schedule with cron_expression.")
 	}
@@ -293,7 +295,7 @@ func validatePipelineSchedule(cfg PipelineScheduleModel, now time.Time, diags *d
 		}
 	}
 	if isKnownValue(cfg.CronTimezone) {
-		if _, err := time.LoadLocation(cfg.CronTimezone.ValueString()); err != nil || cfg.CronTimezone.ValueString() == "" {
+		if _, err := time.LoadLocation(cfg.CronTimezone.ValueString()); err != nil {
 			diags.AddAttributeError(path.Root("cron_timezone"), "Invalid cron time zone",
 				fmt.Sprintf("%q is not an IANA time zone such as Europe/Warsaw.", cfg.CronTimezone.ValueString()))
 		}
@@ -613,10 +615,22 @@ func (t *pipelineScheduleResource) copyPipelineSchedule(src *pb.PipelineSchedule
 	dest.PipelineType = types.StringValue(src.PipelineType.String())
 	dest.EnvironmentName = types.StringPointerValue(src.EnvironmentName)
 	dest.CronExpression = types.StringPointerValue(src.CronExpression)
-	dest.CronTimezone = types.StringPointerValue(src.CronTimezone)
+	dest.CronTimezone = keepEmptyTimezone(dest.CronTimezone, src.CronTimezone)
 	dest.VariableSetRevision = types.StringPointerValue(src.VariableSetRevision)
 	dest.Enabled = types.BoolValue(src.Enabled)
 	dest.Status = types.StringValue(src.Status.String())
+}
+
+// keepEmptyTimezone returns the cron time zone to store. Phobos takes "" as no time zone, and
+// returns either "" or none for it, so a prior "" is kept while the API has no time zone.
+func keepEmptyTimezone(prior types.String, api *string) types.String {
+	if api == nil || *api == "" {
+		if isKnownValue(prior) && prior.ValueString() == "" {
+			return prior
+		}
+		return types.StringNull()
+	}
+	return types.StringValue(*api)
 }
 
 // toTimestamp converts a validated RFC 3339 string to a proto timestamp.
