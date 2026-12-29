@@ -18,11 +18,11 @@ import (
 
 func TestMembership(t *testing.T) {
 	var id string
-	orgName := "tpb-membership-org"
-	projectName := "tpb-membership-project"
-	otherProjectName := "tpb-membership-other"
+	orgName := "test-membership-org"
+	projectName := "test-membership-project"
+	otherProjectName := "test-membership-other-project"
 	resourceName := "phobos_membership.m"
-	saName := "tpb-membership-sa"
+	saName := "test-membership-sa"
 	saPRN := prnutil.TypeServiceAccount.Build(orgName, saName)
 	saResourceName := "phobos_membership.sa"
 	var saMembershipID string
@@ -185,7 +185,7 @@ resource "phobos_membership" "global" {
 // testMembershipServiceAccountConfiguration returns an organization service account and an
 // organization membership for it, naming it by serviceAccountID.
 func testMembershipServiceAccountConfiguration(serviceAccountID string) string {
-	return testPrincipalServiceAccount("tpb-membership-sa") + fmt.Sprintf(`
+	return testPrincipalServiceAccount("test-membership-sa") + fmt.Sprintf(`
 resource "phobos_membership" "sa" {
 	service_account_id = %s
 	role_id            = "prn:role:developer"

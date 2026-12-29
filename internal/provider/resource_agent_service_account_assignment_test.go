@@ -18,7 +18,7 @@ import (
 // on refresh.
 func TestAgentServiceAccountAssignment(t *testing.T) {
 	const addr = "phobos_agent_service_account_assignment.asa"
-	orgName := "tpa-asa-org"
+	orgName := "test-agent-sa-assignment-org"
 	var id string
 
 	resource.Test(t, resource.TestCase{
@@ -30,7 +30,7 @@ func TestAgentServiceAccountAssignment(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet(addr, "id"),
 					resource.TestCheckResourceAttrPair(addr, "agent_id", "phobos_agent.a", "id"),
-					resource.TestCheckResourceAttr(addr, "service_account_id", "prn:service_account:"+orgName+"/tpa-asa-sa"),
+					resource.TestCheckResourceAttr(addr, "service_account_id", "prn:service_account:"+orgName+"/test-agent-sa-assignment-sa"),
 					testCaptureAttr(addr, "id", &id),
 				),
 			},
@@ -57,10 +57,10 @@ func TestAgentServiceAccountAssignment(t *testing.T) {
 
 			// Switch agent_id to the agent's PRN: an in-place update that keeps the assignment.
 			{
-				Config: testAgentServiceAccountAssignmentConfiguration(orgName, `"prn:agent:`+orgName+`/tpa-asa-agent"`),
+				Config: testAgentServiceAccountAssignmentConfiguration(orgName, `"prn:agent:`+orgName+`/test-agent-sa-assignment-agent"`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					testCheckAttrUnchanged(addr, "id", &id),
-					resource.TestCheckResourceAttr(addr, "agent_id", "prn:agent:"+orgName+"/tpa-asa-agent"),
+					resource.TestCheckResourceAttr(addr, "agent_id", "prn:agent:"+orgName+"/test-agent-sa-assignment-agent"),
 				),
 			},
 
@@ -77,8 +77,8 @@ func TestAgentServiceAccountAssignmentWrongScopeFailsAtPlan(t *testing.T) {
 		Steps: []resource.TestStep{{
 			Config: `
 resource "phobos_agent_service_account_assignment" "bad" {
-	agent_id           = "prn:agent:tpa-org/agent"
-	service_account_id = "prn:service_account:tpa-org/project/sa"
+	agent_id           = "prn:agent:test-agent-sa-assignment-plan-org/agent"
+	service_account_id = "prn:service_account:test-agent-sa-assignment-plan-org/project/sa"
 }
 `,
 			PlanOnly:    true,
@@ -166,13 +166,13 @@ func testAgentServiceAccountAssignmentConfiguration(orgName, agentID string) str
 	return createOrganization(orgName, "a test organization") + fmt.Sprintf(`
 
 resource "phobos_agent" "a" {
-	name            = "tpa-asa-agent"
+	name            = "test-agent-sa-assignment-agent"
 	organization_id = phobos_organization.org.id
 	tags            = ["asa"]
 }
 
 resource "phobos_service_account" "sa" {
-	name                = "tpa-asa-sa"
+	name                = "test-agent-sa-assignment-sa"
 	organization_id     = phobos_organization.org.id
 	oidc_trust_policies = [{ bound_claims = { sub = "some-subject" }, issuer = "https://issuer.example.com/" }]
 }

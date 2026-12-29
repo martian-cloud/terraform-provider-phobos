@@ -28,9 +28,9 @@ func testLifecycleTemplateHCL(environments ...string) string {
 
 func TestReleaseLifecycle(t *testing.T) {
 	var id, templateID string
-	orgName := "tpd-rl-org"
-	projectName := "tpd-rl-project"
-	name := "tpd-lifecycle"
+	orgName := "test-release-lifecycle-org"
+	projectName := "test-release-lifecycle-project"
+	name := "test-release-lifecycle"
 	dev := testLifecycleTemplateHCL("dev")
 	devProd := testLifecycleTemplateHCL("dev", "prod")
 
@@ -108,7 +108,7 @@ func TestReleaseLifecycleInvalidHCL(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
-			Config: testReleaseLifecycleConfiguration("tpd-rl-bad-org", "tpd-rl-bad-project",
+			Config: testReleaseLifecycleConfiguration("test-release-lifecycle-hcl-org", "test-release-lifecycle-hcl-project",
 				"organization_id = phobos_organization.org.id", "bad", `stage "dev" {}`),
 			PlanOnly:    true,
 			ExpectError: regexp.MustCompile(`Invalid lifecycle template`),

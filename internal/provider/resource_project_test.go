@@ -12,10 +12,10 @@ import (
 
 func TestProject(t *testing.T) {
 	var id string
-	orgName := "tpp-org"
-	createName := "tpp-project"
-	createDescription := "this is tpp-project, a test project"
-	updatedDescription := "this is an updated description for tpp-project, a test project"
+	orgName := "test-project-org"
+	createName := "test-project"
+	createDescription := "this is test-project, a test project"
+	updatedDescription := "this is an updated description for test-project, a test project"
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -84,13 +84,13 @@ resource "phobos_project" "p" {
 // plan. A rename replaces the project, so a failure at apply would delete the project first.
 func TestProjectInvalidRenameKeepsProject(t *testing.T) {
 	const addr = "phobos_project.p"
-	orgName := "fix-tpp-rename-org"
+	orgName := "test-project-rename-org"
 	var id string
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				Config: testProjectConfiguration(orgName, "fix-tpp-rename", "", "phobos_organization.org.id", ""),
+				Config: testProjectConfiguration(orgName, "test-project-rename", "", "phobos_organization.org.id", ""),
 				Check:  testCaptureAttr(addr, "id", &id),
 			},
 			{
@@ -99,7 +99,7 @@ func TestProjectInvalidRenameKeepsProject(t *testing.T) {
 				ExpectError: regexp.MustCompile(`must contain only lowercase letters`),
 			},
 			{
-				Config: testProjectConfiguration(orgName, "fix-tpp-rename", "", "phobos_organization.org.id", ""),
+				Config: testProjectConfiguration(orgName, "test-project-rename", "", "phobos_organization.org.id", ""),
 				Check:  testCheckAttrUnchanged(addr, "id", &id),
 			},
 		},

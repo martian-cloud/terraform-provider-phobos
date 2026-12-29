@@ -18,10 +18,10 @@ import (
 
 func TestPipelineSchedule(t *testing.T) {
 	var id string
-	orgName := "tpd-ps-org"
-	projectName := "tpd-ps-project"
+	orgName := "test-pipeline-schedule-org"
+	projectName := "test-pipeline-schedule-project"
 	projectPRN := "prn:project:" + orgName + "/" + projectName
-	templatePRN := "prn:pipeline_template:" + orgName + "/" + projectName + "/tpd-ps-template/1.0.0"
+	templatePRN := "prn:pipeline_template:" + orgName + "/" + projectName + "/test-pipeline-schedule-template/1.0.0"
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -38,7 +38,7 @@ func TestPipelineSchedule(t *testing.T) {
 		{ key = "x", value = "one", category = "HCL" },
 	]`),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("phobos_pipeline_schedule.ps", "name", "tpd-schedule"),
+					resource.TestCheckResourceAttr("phobos_pipeline_schedule.ps", "name", "test-pipeline-schedule"),
 					resource.TestCheckResourceAttr("phobos_pipeline_schedule.ps", "description", "a test schedule"),
 					resource.TestCheckResourceAttr("phobos_pipeline_schedule.ps", "pipeline_type", "RUNBOOK"),
 					resource.TestCheckResourceAttr("phobos_pipeline_schedule.ps", "cron_expression", "0 0 1 1 *"),
@@ -146,7 +146,7 @@ func TestPipelineScheduleTooOftenFailsAtPlan(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
-			Config: testPipelineScheduleConfiguration("tpd-ps-bad-org", "tpd-ps-bad-project", "phobos_project.p.id",
+			Config: testPipelineScheduleConfiguration("test-pipeline-schedule-plan-org", "test-pipeline-schedule-plan-project", "phobos_project.p.id",
 				"phobos_pipeline_template.pt.id", `
 	pipeline_type   = "RUNBOOK"
 	cron_expression = "*/5 * * * *"`),
@@ -167,14 +167,14 @@ resource "phobos_project" "p" {
 
 resource "phobos_pipeline_template" "pt" {
 	project_id       = phobos_project.p.id
-	name             = "tpd-ps-template"
+	name             = "test-pipeline-schedule-template"
 	semantic_version = "1.0.0"
 	hcl_data         = %q
 }
 
 resource "phobos_pipeline_schedule" "ps" {
 	project_id           = %s
-	name                 = "tpd-schedule"
+	name                 = "test-pipeline-schedule"
 	pipeline_template_id = %s
 	%s
 }

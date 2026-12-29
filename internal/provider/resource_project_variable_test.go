@@ -17,8 +17,8 @@ import (
 
 func TestProjectVariable(t *testing.T) {
 	var id, projectID string
-	orgName := "tpc-pv-org"
-	projectName := "tpc-pv-project"
+	orgName := "test-project-variable-org"
+	projectName := "test-project-variable-project"
 	addr := "phobos_project_variable.v"
 
 	resource.Test(t, resource.TestCase{
@@ -121,8 +121,8 @@ func TestProjectVariable(t *testing.T) {
 // in the same apply. Terraform runs them in parallel; without the per-project lock the
 // writes collide on the variable set revision and fail with AlreadyExists.
 func TestProjectVariableParallel(t *testing.T) {
-	orgName := "tpc-pvp-org"
-	projectName := "tpc-pvp-project"
+	orgName := "test-project-variable-parallel-org"
+	projectName := "test-project-variable-parallel-project"
 	keys := []string{"a1", "a2", "a3", "a4", "a5"}
 
 	check := func(suffix string) resource.TestCheckFunc {
@@ -146,8 +146,8 @@ func TestProjectVariableParallel(t *testing.T) {
 
 // TestProjectVariableInvalid checks that rule violations fail at plan.
 func TestProjectVariableInvalid(t *testing.T) {
-	orgName := "tpc-pvi-org"
-	projectName := "tpc-pvi-project"
+	orgName := "test-project-variable-invalid-org"
+	projectName := "test-project-variable-invalid-project"
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{

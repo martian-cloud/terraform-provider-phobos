@@ -16,10 +16,10 @@ import (
 func TestAgent(t *testing.T) {
 	const addr = "phobos_agent.a"
 	var id string
-	orgName := "tpa-agent-org"
-	createName := "tpa-agent"
-	createDescription := "this is tpa-agent, a test agent"
-	updatedDescription := "this is an updated description for tpa-agent, a test agent"
+	orgName := "test-agent-org"
+	createName := "test-agent"
+	createDescription := "this is test-agent, a test agent"
+	updatedDescription := "this is an updated description for test-agent, a test agent"
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -113,7 +113,7 @@ func TestAgentWithoutTagsFailsAtPlan(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{{
-			Config:      testAgentConfiguration("tpa-agent-plan-org", "tpa-no-tags", "phobos_organization.org.id", ""),
+			Config:      testAgentConfiguration("test-agent-plan-org", "test-agent-no-tags", "phobos_organization.org.id", ""),
 			PlanOnly:    true,
 			ExpectError: regexp.MustCompile(`Agent has no way to claim jobs`),
 		}},

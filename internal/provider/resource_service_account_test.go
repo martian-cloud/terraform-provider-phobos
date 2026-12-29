@@ -15,11 +15,11 @@ import (
 func TestServiceAccount(t *testing.T) {
 	const addr = "phobos_service_account.sa"
 	var id string
-	orgName := "tpa-sa-org"
-	projectName := "tpa-sa-project"
-	createName := "tpa-sa"
-	createDescription := "this is tpa-sa, a test service account"
-	updatedDescription := "this is an updated description for tpa-sa, a test service account"
+	orgName := "test-service-account-org"
+	projectName := "test-service-account-project"
+	createName := "test-service-account"
+	createDescription := "this is test-service-account, a test service account"
+	updatedDescription := "this is an updated description for test-service-account, a test service account"
 	stringPolicy := `{
 		issuer       = "https://issuer.example.com/"
 		bound_claims = { sub = "some-subject" }
@@ -122,7 +122,7 @@ func TestServiceAccount(t *testing.T) {
 // admin mode active, as the test token is.
 func TestServiceAccountGlobal(t *testing.T) {
 	const addr = "phobos_service_account.global"
-	name := "tpa-global-sa"
+	name := "test-global-service-account"
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
@@ -156,9 +156,9 @@ func TestServiceAccountInvalidFailsAtPlan(t *testing.T) {
 		Steps: []resource.TestStep{{
 			Config: `
 resource "phobos_service_account" "bad" {
-	name                = "tpa-bad-sa"
-	organization_id     = "prn:organization:tpa-x"
-	project_id          = "prn:project:tpa-x/p"
+	name                = "test-service-account-plan"
+	organization_id     = "prn:organization:test-service-account-plan-org"
+	project_id          = "prn:project:test-service-account-plan-org/p"
 	oidc_trust_policies = [{ issuer = "not a url", bound_claims = { sub = "*" }, bound_claims_type = "GLOB" }]
 }
 `,

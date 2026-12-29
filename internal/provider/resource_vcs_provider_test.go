@@ -27,8 +27,8 @@ var vcsProviderWriteOnly = []string{"personal_access_token", "oauth_client_id", 
 // contacting the VCS host.
 func TestVCSProvider(t *testing.T) {
 	var id string
-	orgName := "tpc-vcs-org"
-	name := "tpc-vcs"
+	orgName := "test-vcs-provider-org"
+	name := "test-vcs-provider"
 	addr := "phobos_vcs_provider.vcs"
 
 	resource.Test(t, resource.TestCase{
@@ -113,9 +113,9 @@ func TestVCSProvider(t *testing.T) {
 // and moving it to the organization, which replaces it.
 func TestVCSProviderProject(t *testing.T) {
 	var id string
-	orgName := "tpc-vcsp-org"
-	projectName := "tpc-vcsp-project"
-	name := "tpc-vcsp"
+	orgName := "test-vcs-provider-project-org"
+	projectName := "test-vcs-provider-project"
+	name := "test-project-vcs-provider"
 	addr := "phobos_vcs_provider.vcs"
 	oauth := `
 	oauth_client_id     = "client-id"
@@ -177,14 +177,14 @@ func TestVCSProviderAccessToken(t *testing.T) {
 	}
 
 	var id string
-	orgName := "tpc-vcst-org"
+	orgName := "test-vcs-provider-token-org"
 	addr := "phobos_vcs_provider.vcs"
 	config := func(description string) string {
 		return fmt.Sprintf(`
 %s
 
 resource "phobos_vcs_provider" "vcs" {
-	name                  = "tpc-vcst"
+	name                  = "test-vcs-provider-token"
 	description           = "%s"
 	organization_id       = phobos_organization.org.id
 	type                  = "GITLAB"

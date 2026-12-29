@@ -27,9 +27,9 @@ func testPipelineTemplateHCL(message string) string {
 
 func TestPipelineTemplate(t *testing.T) {
 	var id string
-	orgName := "tpd-pt-org"
-	projectName := "tpd-pt-project"
-	name := "tpd-template"
+	orgName := "test-pipeline-template-org"
+	projectName := "test-pipeline-template-project"
+	name := "test-pipeline-template"
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -118,8 +118,8 @@ func TestPipelineTemplate(t *testing.T) {
 // the apply before anything is created when it is only known then: Terraform validates the
 // configuration again at apply, with the values known.
 func TestPipelineTemplateInvalidHCL(t *testing.T) {
-	orgName := "tpd-pt-bad-org"
-	projectName := "tpd-pt-bad-project"
+	orgName := "test-pipeline-template-hcl-org"
+	projectName := "test-pipeline-template-hcl-project"
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -147,15 +147,15 @@ func TestPipelineTemplateInvalidHCL(t *testing.T) {
 // resource per version, as for_each expands it, because the SDK test harness cannot read
 // for_each instances from the state.
 func TestPipelineTemplateVersionInUse(t *testing.T) {
-	orgName := "fix-pt-inuse-org"
-	projectName := "fix-pt-inuse-project"
+	orgName := "test-pipeline-template-in-use-org"
+	projectName := "test-pipeline-template-in-use-project"
 	const oldAddr, newAddr = "phobos_pipeline_template.v1_0_0", "phobos_pipeline_template.v1_0_1"
 	var id, newID string
 	version := func(resourceName, semver string) string {
 		return fmt.Sprintf(`
 resource "phobos_pipeline_template" "%s" {
 	project_id       = phobos_project.p.id
-	name             = "fix-pt-inuse"
+	name             = "test-pipeline-template-in-use"
 	semantic_version = "%s"
 	hcl_data         = local.hcl
 }`, resourceName, semver)
@@ -227,7 +227,7 @@ resource "phobos_project" "p" {
 
 resource "phobos_pipeline_schedule" "ps" {
 	project_id           = phobos_project.p.id
-	name                 = "fix-pt-inuse-schedule"
+	name                 = "test-pipeline-template-in-use-schedule"
 	pipeline_template_id = %s
 	pipeline_type        = "RUNBOOK"
 	cron_expression      = "0 0 1 1 *"

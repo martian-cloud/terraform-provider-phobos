@@ -10,8 +10,8 @@ import (
 
 func TestPlugin(t *testing.T) {
 	var id string
-	orgName := "tpc-plugin-org"
-	name := "tpc-plugin"
+	orgName := "test-plugin-org"
+	name := "test-plugin"
 	addr := "phobos_plugin.pl"
 
 	resource.Test(t, resource.TestCase{

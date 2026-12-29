@@ -9,11 +9,11 @@ import (
 
 func TestEnvironment(t *testing.T) {
 	var id string
-	orgName := "tpa-env-org"
-	projectName := "tpa-env-project"
-	createName := "tpa-env"
-	createDescription := "this is tpa-env, a test environment"
-	updatedDescription := "this is an updated description for tpa-env, a test environment"
+	orgName := "test-environment-org"
+	projectName := "test-environment-project"
+	createName := "test-environment"
+	createDescription := "this is test-environment, a test environment"
+	updatedDescription := "this is an updated description for test-environment, a test environment"
 
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,

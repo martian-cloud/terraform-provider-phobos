@@ -18,8 +18,8 @@ import (
 
 func TestEnvironmentRule(t *testing.T) {
 	var id string
-	orgName := "tpb-environment-rule-org"
-	saName := "tpb-deployer"
+	orgName := "test-environment-rule-org"
+	saName := "test-environment-rule-deployer"
 	saPRN := prnutil.TypeServiceAccount.Build(orgName, saName)
 	resourceName := "phobos_environment_rule.r"
 	orgPRN := `"prn:organization:` + orgName + `"`
@@ -101,7 +101,7 @@ func TestEnvironmentRule(t *testing.T) {
 
 func TestEnvironmentRuleInProject(t *testing.T) {
 	var id string
-	orgName := "tpb-environment-rule-project-org"
+	orgName := "test-environment-rule-project-org"
 	resourceName := "phobos_environment_rule.r"
 
 	resource.Test(t, resource.TestCase{

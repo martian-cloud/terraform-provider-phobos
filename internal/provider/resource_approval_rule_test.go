@@ -17,9 +17,9 @@ import (
 
 func TestApprovalRule(t *testing.T) {
 	var id string
-	orgName := "tpb-approval-rule-org"
-	ruleName := "tpb-approval-rule"
-	saName := "tpb-approver"
+	orgName := "test-approval-rule-org"
+	ruleName := "test-approval-rule"
+	saName := "test-approval-rule-approver"
 	saPRN := prnutil.TypeServiceAccount.Build(orgName, saName)
 	resourceName := "phobos_approval_rule.r"
 	orgPRN := `"prn:organization:` + orgName + `"`
@@ -121,8 +121,8 @@ func TestApprovalRule(t *testing.T) {
 
 func TestApprovalRuleInProject(t *testing.T) {
 	var id string
-	orgName := "tpb-approval-rule-project-org"
-	ruleName := "tpb-project-approval-rule"
+	orgName := "test-approval-rule-project-org"
+	ruleName := "test-project-approval-rule"
 	resourceName := "phobos_approval_rule.r"
 
 	resource.Test(t, resource.TestCase{
