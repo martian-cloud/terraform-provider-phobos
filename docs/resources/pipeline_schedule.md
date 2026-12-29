@@ -60,31 +60,31 @@ Deleting a schedule does not affect the pipelines it has already created.
 
 - `name` (String) The name of the pipeline schedule.
 - `pipeline_template_id` (String) The ID or PRN of the versioned pipeline template the scheduled pipelines run.
-- `pipeline_type` (String) The type of the scheduled pipelines: `RUNBOOK` or `DEPLOYMENT`.
+- `pipeline_type` (String) The type of the scheduled pipelines: RUNBOOK or DEPLOYMENT.
 - `project_id` (String) The ID or PRN of the project the pipeline schedule belongs to.
 
 ### Optional
 
-- `cron_expression` (String) The cron expression of a recurring schedule, with at least 15 minutes between runs on average. Set exactly one of `cron_expression` and `scheduled_at`.
-- `cron_timezone` (String) The IANA time zone of `cron_expression`, for example `Europe/Warsaw`. Phobos uses UTC when it is not set.
+- `cron_expression` (String) The cron expression of a recurring schedule, with at least 15 minutes between runs on average. Set exactly one of cron_expression and scheduled_at.
+- `cron_timezone` (String) The IANA time zone of cron_expression, for example Europe/Warsaw. Phobos uses UTC when it is not set or "". Not allowed with scheduled_at.
 - `description` (String) A description of the pipeline schedule, at most 100 characters.
-- `enabled` (Boolean) Whether the schedule creates pipelines. Defaults to `true`.
-- `environment_name` (String) The environment a `DEPLOYMENT` pipeline deploys to. Required for `DEPLOYMENT`, not allowed for `RUNBOOK`.
-- `scheduled_at` (String) The RFC 3339 date and time of a one-time schedule, for example `2030-01-01T09:00:00Z`. Set exactly one of `cron_expression` and `scheduled_at`.
+- `enabled` (Boolean) Whether the schedule creates pipelines. Defaults to true.
+- `environment_name` (String) The environment a DEPLOYMENT pipeline deploys to. Required for DEPLOYMENT, not allowed for RUNBOOK.
+- `scheduled_at` (String) The RFC 3339 date and time of a one-time schedule, for example 2030-01-01T09:00:00Z. Set exactly one of cron_expression and scheduled_at.
 - `variable_set_revision` (String) The project variable set revision the scheduled pipelines use. The latest revision is used when it is not set.
 - `variables` (Attributes Set) Variables passed to the scheduled pipelines. (see [below for nested schema](#nestedatt--variables))
 
 ### Read-Only
 
 - `id` (String) String identifier of the pipeline schedule.
-- `status` (String) `SCHEDULED`, or `COMPLETED` once a one-time schedule has run. Phobos refuses any change to a completed schedule.
+- `status` (String) SCHEDULED, or COMPLETED once a one-time schedule has run. Phobos refuses any change to a completed schedule.
 
 <a id="nestedatt--variables"></a>
 ### Nested Schema for `variables`
 
 Required:
 
-- `category` (String) Whether the variable is an HCL variable of the pipeline template (`HCL`) or an environment variable of the pipeline (`ENVIRONMENT`).
+- `category` (String) Whether the variable is an HCL variable of the pipeline template (HCL) or an environment variable of the pipeline (ENVIRONMENT).
 - `key` (String) The name of the variable.
 - `value` (String) The value of the variable.
 
@@ -100,14 +100,6 @@ In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.
 # name, the project name and the ID, also works.
 import {
   to = phobos_pipeline_schedule.example
-  id = "GJRTIYRWGRSWELJYMYZGILJUMIZDKLLBGVSDOLJTGRQTIOBWMUYGCOJYHFPVAUY"
-}
-
-resource "phobos_pipeline_schedule" "example" {
-  project_id           = "prn:project:my-org/my-project"
-  name                 = "nightly-cleanup"
-  pipeline_template_id = "prn:pipeline_template:my-org/my-project/cleanup/1.0.0"
-  pipeline_type        = "RUNBOOK"
-  cron_expression      = "0 2 * * *"
+  id = "<pipeline-schedule-id>"
 }
 ```

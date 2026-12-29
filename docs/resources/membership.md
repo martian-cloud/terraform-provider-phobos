@@ -45,15 +45,15 @@ An organization's last owner cannot be removed: deleting that membership, or cha
 
 ### Required
 
-- `role_id` (String) The ID or PRN of the role, for example `prn:role:developer`.
+- `role_id` (String) The ID or PRN of the role, for example prn:role:developer.
 
 ### Optional
 
-- `organization_id` (String) The ID or PRN of the organization, for an organization membership. Conflicts with `project_id`. With neither set, the membership is global.
-- `project_id` (String) The ID or PRN of the project, for a project membership. Conflicts with `organization_id`. With neither set, the membership is global.
-- `service_account_id` (String) The ID or PRN of the service account. Exactly one of `user_id`, `team_id` and `service_account_id` must be set.
-- `team_id` (String) The ID or PRN of the team, for example `prn:team:<name>`. Exactly one of `user_id`, `team_id` and `service_account_id` must be set.
-- `user_id` (String) The ID or PRN of the user, for example `prn:user:<username>`. Exactly one of `user_id`, `team_id` and `service_account_id` must be set.
+- `organization_id` (String) The ID or PRN of the organization, for an organization membership. Conflicts with project_id. With neither set, the membership is global.
+- `project_id` (String) The ID or PRN of the project, for a project membership. Conflicts with organization_id. With neither set, the membership is global.
+- `service_account_id` (String) The ID or PRN of the service account. Exactly one of user_id, team_id and service_account_id must be set.
+- `team_id` (String) The ID or PRN of the team, for example prn:team:developers. Exactly one of user_id, team_id and service_account_id must be set.
+- `user_id` (String) The ID or PRN of the user, for example prn:user:jdoe. Exactly one of user_id, team_id and service_account_id must be set.
 
 ### Read-Only
 

@@ -55,13 +55,13 @@ Deleting a release lifecycle does not affect existing releases.
 
 ### Optional
 
-- `organization_id` (String) The ID or PRN of the organization of an organization release lifecycle. Set exactly one of `organization_id` and `project_id`.
-- `project_id` (String) The ID or PRN of the project of a project release lifecycle. Set exactly one of `organization_id` and `project_id`.
+- `organization_id` (String) The ID or PRN of the organization of an organization release lifecycle. Set exactly one of organization_id and project_id.
+- `project_id` (String) The ID or PRN of the project of a project release lifecycle. Set exactly one of organization_id and project_id.
 
 ### Read-Only
 
 - `id` (String) String identifier of the release lifecycle.
-- `lifecycle_template_id` (String) The ID of the lifecycle template holding `hcl_data`. It changes with every change of `hcl_data`.
+- `lifecycle_template_id` (String) The ID of the lifecycle template holding hcl_data. It changes with every change of hcl_data.
 
 ## Import
 
@@ -80,9 +80,4 @@ import {
 
 # The release lifecycle's ID also works as the id, shown by the "id" attribute or
 # in the Phobos UI.
-resource "phobos_release_lifecycle" "example" {
-  organization_id = "prn:organization:my-org"
-  name            = "standard"
-  hcl_data        = file("${path.module}/lifecycle.hcl")
-}
 ```

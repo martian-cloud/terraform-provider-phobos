@@ -47,11 +47,11 @@ Phobos deletes an approval rule without checking whether pipeline templates or r
 ### Optional
 
 - `description` (String) A description of the approval rule.
-- `organization_id` (String) The ID or PRN of the organization, for an organization approval rule. Exactly one of `organization_id` and `project_id` must be set.
-- `project_id` (String) The ID or PRN of the project, for a project approval rule. Exactly one of `organization_id` and `project_id` must be set.
+- `organization_id` (String) The ID or PRN of the organization, for an organization approval rule. Exactly one of organization_id and project_id must be set.
+- `project_id` (String) The ID or PRN of the project, for a project approval rule. Exactly one of organization_id and project_id must be set.
 - `service_account_ids` (Set of String) The IDs or PRNs of the service accounts that can approve. They must belong to the rule's organization or project.
-- `team_ids` (Set of String) The IDs or PRNs of the teams that can approve, for example `prn:team:<name>`.
-- `user_ids` (Set of String) The IDs or PRNs of the users that can approve, for example `prn:user:<username>`.
+- `team_ids` (Set of String) The IDs or PRNs of the teams that can approve, for example prn:team:<name>.
+- `user_ids` (Set of String) The IDs or PRNs of the users that can approve, for example prn:user:<username>.
 
 ### Read-Only
 

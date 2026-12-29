@@ -77,15 +77,15 @@ Phobos refuses to delete a version that a pipeline or an enabled pipeline schedu
 
 ### Required
 
-- `hcl_data` (String) The HCL content of the pipeline template. A change needs a new `semantic_version`.
+- `hcl_data` (String) The HCL content of the pipeline template. A change needs a new semantic_version.
 - `name` (String) The name of the pipeline template.
 - `project_id` (String) The ID or PRN of the project the pipeline template belongs to.
-- `semantic_version` (String) The semantic version of the pipeline template, for example `1.0.0`.
+- `semantic_version` (String) The semantic version of the pipeline template, for example 1.0.0.
 
 ### Optional
 
 - `labels` (Map of String) Labels of the pipeline template.
-- `visibility` (String) Who can use the pipeline template: `PROJECT`, `ORGANIZATION` or `GLOBAL`. Defaults to `PROJECT`.
+- `visibility` (String) Who can use the pipeline template: PROJECT, ORGANIZATION or GLOBAL. Defaults to PROJECT.
 
 ### Read-Only
 
@@ -108,10 +108,4 @@ import {
 
 # The pipeline template's ID also works as the id, shown by the "id" attribute or
 # in the Phobos UI.
-resource "phobos_pipeline_template" "example" {
-  project_id       = "prn:project:my-org/my-project"
-  name             = "deploy"
-  semantic_version = "1.0.0"
-  hcl_data         = file("${path.module}/deploy.hcl")
-}
 ```

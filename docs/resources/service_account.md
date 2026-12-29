@@ -58,8 +58,8 @@ Editing a service account that has memberships requires the owner role in every 
 ### Optional
 
 - `description` (String) A description of the service account.
-- `organization_id` (String) The ID or PRN of the organization of an organization service account. Set at most one of `organization_id` and `project_id`; with neither, the service account is global.
-- `project_id` (String) The ID or PRN of the project of a project service account. Set at most one of `organization_id` and `project_id`; with neither, the service account is global.
+- `organization_id` (String) The ID or PRN of the organization of an organization service account. Set at most one of organization_id and project_id; with neither, the service account is global.
+- `project_id` (String) The ID or PRN of the project of a project service account. Set at most one of organization_id and project_id; with neither, the service account is global.
 
 ### Read-Only
 
@@ -75,7 +75,7 @@ Required:
 
 Optional:
 
-- `bound_claims_type` (String) How the bound claims are matched: `STRING` (exact match) or `GLOB` (a claim value may contain the wildcard `*`, but cannot be only `*`). Defaults to `STRING`.
+- `bound_claims_type` (String) How the bound claims are matched: STRING (exact match) or GLOB (a claim value may contain the wildcard *, but cannot be only *). Defaults to STRING.
 
 ## Import
 

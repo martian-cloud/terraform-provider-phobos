@@ -52,18 +52,18 @@ resource "phobos_project_variable" "runbook" {
 
 ### Required
 
-- `key` (String) The variable's key: lowercase letters, digits, `-` and `_`, at most 64 characters.
-- `pipeline_type` (String) The pipelines the variable is for: `DEPLOYMENT` or `RUNBOOK`.
+- `key` (String) The variable's key: lowercase letters, digits, - and _, at most 64 characters.
+- `pipeline_type` (String) The pipelines the variable is for: DEPLOYMENT or RUNBOOK.
 - `project_id` (String) The ID or PRN of the project the variable belongs to.
 - `value` (String) The variable's value, at most 5000 characters.
 
 ### Optional
 
-- `environment_scope` (String) For a `DEPLOYMENT` variable, the environment it applies to, or `*` for all environments. Defaults to `*`. A `RUNBOOK` variable has no environment scope: leave it unset or `""`.
+- `environment_scope` (String) For a DEPLOYMENT variable, the environment it applies to, or * for all environments. Defaults to *. A RUNBOOK variable has no environment scope: leave it unset or "".
 
 ### Read-Only
 
-- `id` (String) String identifier of the project variable: the project's ID, a `/`, then `<pipeline_type>:<environment_scope>:<key>`.
+- `id` (String) String identifier of the project variable: the project's ID, a /, then <pipeline_type>:<environment_scope>:<key>.
 
 ## Import
 
@@ -76,16 +76,9 @@ In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.
 # "<pipeline_type>:<environment_scope>:<key>". The project's ID is shown by the
 # phobos_project "id" attribute or in the Phobos UI; a project PRN cannot be used
 # here because it contains "/" itself. A RUNBOOK variable has an empty
-# environment scope, for example "<project_id>/RUNBOOK::notify-channel".
+# environment scope, for example "<project-id>/RUNBOOK::notify-channel".
 import {
   to = phobos_project_variable.region
-  id = "<project_id>/DEPLOYMENT:*:region"
-}
-
-resource "phobos_project_variable" "region" {
-  project_id    = "prn:project:my-org/my-project"
-  key           = "region"
-  value         = "eu-west-1"
-  pipeline_type = "DEPLOYMENT"
+  id = "<project-id>/DEPLOYMENT:*:region"
 }
 ```

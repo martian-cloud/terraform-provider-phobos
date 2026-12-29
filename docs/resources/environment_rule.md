@@ -39,8 +39,8 @@ resource "phobos_environment_rule" "production" {
 
 ### Optional
 
-- `organization_id` (String) The ID or PRN of the organization, for an organization rule, which applies to the environments of that name in every project of the organization. Exactly one of `organization_id` and `project_id` must be set.
-- `project_id` (String) The ID or PRN of the project, for a project rule. Exactly one of `organization_id` and `project_id` must be set.
+- `organization_id` (String) The ID or PRN of the organization, for an organization rule, which applies to the environments of that name in every project of the organization. Exactly one of organization_id and project_id must be set.
+- `project_id` (String) The ID or PRN of the project, for a project rule. Exactly one of organization_id and project_id must be set.
 - `release_lifecycle_ids` (Set of String) The IDs or PRNs of the release lifecycles allowed to deploy. They must belong to the rule's organization.
 - `role_ids` (Set of String) The IDs or PRNs of the roles allowed to deploy, for example prn:role:release_manager.
 - `service_account_ids` (Set of String) The IDs or PRNs of the service accounts allowed to deploy. They must belong to the rule's organization.

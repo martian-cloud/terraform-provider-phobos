@@ -80,26 +80,26 @@ Deleting a VCS provider is irreversible and severs the connection to the VCS hos
 
 ### Required
 
-- `auth_type` (String) How Phobos authenticates to the VCS host: `ACCESS_TOKEN` or `OAUTH`.
+- `auth_type` (String) How Phobos authenticates to the VCS host: ACCESS_TOKEN or OAUTH.
 - `name` (String) The name of the VCS provider.
-- `type` (String) The type of the VCS provider: `GITLAB` or `GITHUB`.
+- `type` (String) The type of the VCS provider: GITLAB or GITHUB.
 
 ### Optional
 
 - `description` (String) A description of the VCS provider.
-- `extra_oauth_scopes` (Set of String) OAuth scopes requested in addition to the type's defaults, for the `OAUTH` type. At most 40.
-- `oauth_client_id` (String, Sensitive) The OAuth application's client ID for the `OAUTH` type. Write-only: Phobos never returns it.
-- `oauth_client_secret` (String, Sensitive) The OAuth application's client secret for the `OAUTH` type. Write-only: Phobos never returns it.
-- `organization_id` (String) The ID or PRN of the organization that owns the VCS provider. Set either `organization_id` or `project_id`.
-- `personal_access_token` (String, Sensitive) The access token for the `ACCESS_TOKEN` type. Write-only: Phobos never returns it.
-- `project_id` (String) The ID or PRN of the project that owns the VCS provider. Set either `organization_id` or `project_id`.
+- `extra_oauth_scopes` (Set of String) OAuth scopes requested in addition to the type's defaults, for the OAUTH type. At most 40.
+- `oauth_client_id` (String, Sensitive) The OAuth application's client ID for the OAUTH type. Write-only: Phobos never returns it.
+- `oauth_client_secret` (String, Sensitive) The OAuth application's client secret for the OAUTH type. Write-only: Phobos never returns it.
+- `organization_id` (String) The ID or PRN of the organization that owns the VCS provider. Set either organization_id or project_id.
+- `personal_access_token` (String, Sensitive) The access token for the ACCESS_TOKEN type. Write-only: Phobos never returns it.
+- `project_id` (String) The ID or PRN of the project that owns the VCS provider. Set either organization_id or project_id.
 - `url` (String) The URL of the VCS host, without a trailing slash. Defaults to the public URL of the provider type. Removing it from the configuration keeps the current URL; changing it replaces the VCS provider.
 
 ### Read-Only
 
 - `created_by` (String) The email address of the user or account that created this VCS provider.
 - `id` (String) String identifier of the VCS provider.
-- `oauth_authorization_url` (String) For the `OAUTH` type, the URL to open in a browser to authorize Phobos after the VCS provider is created. Only known after create: empty after an import.
+- `oauth_authorization_url` (String) For the OAUTH type, the URL to open in a browser to authorize Phobos after the VCS provider is created. Only known after create: empty after an import.
 
 ## Import
 
@@ -123,13 +123,4 @@ import {
 # write-only and cannot be read back from Phobos, and oauth_authorization_url is
 # only returned when the provider is first created. After importing, set the
 # secrets in your configuration; the next apply sends them to Phobos.
-resource "phobos_vcs_provider" "gitlab" {
-  name                  = "gitlab"
-  description           = "GitLab VCS provider."
-  organization_id       = "prn:organization:my-org"
-  type                  = "GITLAB"
-  auth_type             = "ACCESS_TOKEN"
-  url                   = "https://gitlab.example.com"
-  personal_access_token = "<personal_access_token>"
-}
 ```

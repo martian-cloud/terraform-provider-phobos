@@ -13,12 +13,3 @@ import {
 # write-only and cannot be read back from Phobos, and oauth_authorization_url is
 # only returned when the provider is first created. After importing, set the
 # secrets in your configuration; the next apply sends them to Phobos.
-resource "phobos_vcs_provider" "gitlab" {
-  name                  = "gitlab"
-  description           = "GitLab VCS provider."
-  organization_id       = "prn:organization:my-org"
-  type                  = "GITLAB"
-  auth_type             = "ACCESS_TOKEN"
-  url                   = "https://gitlab.example.com"
-  personal_access_token = "<personal_access_token>"
-}

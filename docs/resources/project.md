@@ -39,7 +39,7 @@ Deleting a project is irreversible. It also deletes everything in the project.
 ### Optional
 
 - `description` (String) A description of the project.
-- `pipeline_token_sub_claim_expression` (String) The expression that builds the sub claim of the project's pipeline tokens. It must equal or start with `${project_prn}/`; in a Terraform string, write `$${project_prn}`. Defaults to `${project_prn}`.
+- `pipeline_token_sub_claim_expression` (String) The expression that builds the sub claim of the project's pipeline tokens. It must equal or start with ${project_prn}/; in a Terraform string, write $${project_prn}. Defaults to ${project_prn}.
 
 ### Read-Only
 
