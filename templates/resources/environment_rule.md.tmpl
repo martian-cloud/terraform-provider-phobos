@@ -21,6 +21,7 @@ description: |-
 - An organization or project has at most one rule per environment name. The environment does not have to exist yet.
 - A rule must allow at least one user, team, service account, role or release lifecycle. This is checked at plan time.
 - The lists are updated in place. Removing a list from the configuration clears it.
+- Phobos refuses to delete an environment that a rule protects. For a project rule, set `environment_name` from the environment resource (`phobos_environment.example.name`), so Terraform destroys the rule before the environment.
 - The environment name and the scope cannot be changed after creation: changing one replaces the rule. Switching `organization_id` or `project_id` between an ID and a PRN of the same object is an in-place update.
 
 {{ .SchemaMarkdown | trimspace }}

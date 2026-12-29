@@ -71,7 +71,7 @@ Deleting a schedule does not affect the pipelines it has already created.
 - `enabled` (Boolean) Whether the schedule creates pipelines. Defaults to true.
 - `environment_name` (String) The environment a DEPLOYMENT pipeline deploys to. Required for DEPLOYMENT, not allowed for RUNBOOK.
 - `scheduled_at` (String) The RFC 3339 date and time of a one-time schedule, for example 2030-01-01T09:00:00Z. Set exactly one of cron_expression and scheduled_at.
-- `variable_set_revision` (String) The project variable set revision the scheduled pipelines use. The latest revision is used when it is not set.
+- `variable_set_revision` (String) The project variable set revision the scheduled pipelines use. When it is not set, the pipelines are created without a project variable set.
 - `variables` (Attributes Set) Variables passed to the scheduled pipelines. (see [below for nested schema](#nestedatt--variables))
 
 ### Read-Only

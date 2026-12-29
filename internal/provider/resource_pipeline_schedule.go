@@ -182,9 +182,9 @@ func (t *pipelineScheduleResource) Schema(_ context.Context, _ resource.SchemaRe
 			},
 			"variable_set_revision": schema.StringAttribute{
 				MarkdownDescription: "The project variable set revision the scheduled pipelines use. " +
-					"The latest revision is used when it is not set.",
+					"When it is not set, the pipelines are created without a project variable set.",
 				Description: "The project variable set revision the scheduled pipelines use. " +
-					"The latest revision is used when it is not set.",
+					"When it is not set, the pipelines are created without a project variable set.",
 				Optional: true,
 			},
 			"variables": schema.SetNestedAttribute{

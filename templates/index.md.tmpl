@@ -53,6 +53,6 @@ The provider can do only what its caller may do. Creating organizations, global 
 
 ## Resource identifiers
 
-Arguments that refer to another Phobos resource, such as `organization_id` or `project_id`, accept either the resource's ID or its PRN (Phobos Resource Name), for example `prn:project:my-org/my-project`.
+Arguments that refer to another Phobos resource, such as `organization_id` or `project_id`, accept either the resource's ID or its PRN (Phobos Resource Name), for example `prn:project:my-org/my-project`. The form written in the configuration is kept. After an import there is no configuration yet, so references are stored as IDs, and a configuration that names them by PRN plans a one-time in-place update.
 
 {{ .SchemaMarkdown | trimspace }}
