@@ -94,86 +94,70 @@ func resolveObjectGID(ctx context.Context, c *client.Client, ref string, t prnut
 			return "", fmt.Errorf("%q is a %s PRN, expected a %s", ref, parsed.Type(), t)
 		}
 	}
-	get, ok := objectGIDGetters[t]
-	if !ok {
-		return "", fmt.Errorf("resolving a %s reference is not supported", t)
-	}
-	return get(ctx, c, ref)
-}
-
-// objectGIDGetters returns the Global ID of the object a reference names, one entry per
-// type a reference attribute can point to.
-var objectGIDGetters = map[prnutil.Type]func(ctx context.Context, c *client.Client, ref string) (string, error){
-	prnutil.TypeOrganization: func(ctx context.Context, c *client.Client, ref string) (string, error) {
+	switch t {
+	case prnutil.TypeOrganization:
 		o, err := c.OrganizationsClient.GetOrganizationByID(ctx, &pb.GetOrganizationByIdRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
 		return o.Metadata.Id, nil
-	},
-	prnutil.TypeProject: func(ctx context.Context, c *client.Client, ref string) (string, error) {
+	case prnutil.TypeProject:
 		p, err := c.ProjectsClient.GetProjectByID(ctx, &pb.GetProjectByIdRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
 		return p.Metadata.Id, nil
-	},
-	prnutil.TypeAgent: func(ctx context.Context, c *client.Client, ref string) (string, error) {
+	case prnutil.TypeAgent:
 		a, err := c.AgentsClient.GetAgentByID(ctx, &pb.GetAgentByIDRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
 		return a.Metadata.Id, nil
-	},
-	prnutil.TypeServiceAccount: func(ctx context.Context, c *client.Client, ref string) (string, error) {
+	case prnutil.TypeServiceAccount:
 		sa, err := c.ServiceAccountsClient.GetServiceAccountByID(ctx, &pb.GetServiceAccountByIDRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
 		return sa.Metadata.Id, nil
-	},
-	prnutil.TypeTeam: func(ctx context.Context, c *client.Client, ref string) (string, error) {
-		t, err := c.TeamsClient.GetTeamByID(ctx, &pb.GetTeamByIdRequest{Id: ref})
+	case prnutil.TypeTeam:
+		team, err := c.TeamsClient.GetTeamByID(ctx, &pb.GetTeamByIdRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
-		return t.Metadata.Id, nil
-	},
-	prnutil.TypeUser: func(ctx context.Context, c *client.Client, ref string) (string, error) {
+		return team.Metadata.Id, nil
+	case prnutil.TypeUser:
 		u, err := c.UsersClient.GetUserByID(ctx, &pb.GetUserByIDRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
 		return u.Metadata.Id, nil
-	},
-	prnutil.TypePipelineTemplate: func(ctx context.Context, c *client.Client, ref string) (string, error) {
+	case prnutil.TypePipelineTemplate:
 		pt, err := c.PipelineTemplatesClient.GetPipelineTemplateByID(ctx, &pb.GetPipelineTemplateByIdRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
 		return pt.Metadata.Id, nil
-	},
-	prnutil.TypeReleaseLifecycle: func(ctx context.Context, c *client.Client, ref string) (string, error) {
+	case prnutil.TypeReleaseLifecycle:
 		rl, err := c.ReleaseLifecyclesClient.GetReleaseLifecycleByID(ctx, &pb.GetReleaseLifecycleByIdRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
 		return rl.Metadata.Id, nil
-	},
-	prnutil.TypeRole: func(ctx context.Context, c *client.Client, ref string) (string, error) {
+	case prnutil.TypeRole:
 		r, err := c.RolesClient.GetRoleByID(ctx, &pb.GetRoleByIDRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
 		return r.Metadata.Id, nil
-	},
-	prnutil.TypeEnvironment: func(ctx context.Context, c *client.Client, ref string) (string, error) {
+	case prnutil.TypeEnvironment:
 		e, err := c.EnvironmentsClient.GetEnvironmentByID(ctx, &pb.GetEnvironmentByIDRequest{Id: ref})
 		if err != nil {
 			return "", err
 		}
 		return e.Metadata.Id, nil
-	},
+	default:
+		return "", fmt.Errorf("resolving a %s reference is not supported", t)
+	}
 }
 
 // referenceGID returns the Global ID a reference names. A Global ID is already the
