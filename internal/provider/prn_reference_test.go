@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -11,8 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
-	sdkresource "github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/client"
 	"gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api/pkg/prnutil"
 )
@@ -153,46 +150,5 @@ func TestKeepPlanned(t *testing.T) {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
-	}
-}
-
-// testCaptureAttr records an attribute's value from state into dst.
-func testCaptureAttr(name, key string, dst *string) sdkresource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[name]
-		if !ok {
-			return fmt.Errorf("resource not found: %s", name)
-		}
-		*dst = rs.Primary.Attributes[key]
-		return nil
-	}
-}
-
-// testCheckAttrUnchanged fails if the attribute no longer equals the captured value,
-// which for an id means the resource was replaced.
-func testCheckAttrUnchanged(name, key string, want *string) sdkresource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[name]
-		if !ok {
-			return fmt.Errorf("resource not found: %s", name)
-		}
-		if got := rs.Primary.Attributes[key]; got != *want {
-			return fmt.Errorf("%s.%s changed from %q to %q (resource was replaced)", name, key, *want, got)
-		}
-		return nil
-	}
-}
-
-// testCheckAttrChanged fails if the attribute still equals the captured value.
-func testCheckAttrChanged(name, key string, previous *string) sdkresource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[name]
-		if !ok {
-			return fmt.Errorf("resource not found: %s", name)
-		}
-		if got := rs.Primary.Attributes[key]; got == *previous {
-			return fmt.Errorf("%s.%s is still %q; expected a replacement", name, key, got)
-		}
-		return nil
 	}
 }
