@@ -1,0 +1,41 @@
+---
+page_title: "{{.Name}} {{.Type}} - {{.ProviderName}}"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.Name}} ({{.Type}})
+
+{{ .Description | trimspace }}
+
+{{ if .HasExample -}}
+## Example Usage
+
+{{ tffile .ExampleFile }}
+{{- end }}
+
+## Behavior
+
+- An approval rule belongs to an organization (`organization_id`) or a project (`project_id`). Exactly one of them must be set.
+- Pipeline templates and release lifecycles refer to a rule by its PRN, for example `prn:approval_rule:my-org/production`, which contains the name.
+- The description and the lists of users, teams and service accounts are updated in place. Removing a list from the configuration clears it.
+- The name, the scope and `approvals_required` cannot be changed after creation: changing one replaces the rule. Switching `organization_id` or `project_id` between an ID and a PRN of the same object is an in-place update.
+- Without teams, `approvals_required` cannot be more than the number of users and service accounts. This is checked at plan time.
+
+## Deletion
+
+Phobos deletes an approval rule without checking whether pipeline templates or release lifecycles still refer to it by its PRN.
+
+{{ .SchemaMarkdown | trimspace }}
+
+{{- if .HasImportIDConfig }}
+
+## Import
+
+Import is supported using the following syntax:
+
+In Terraform v1.5.0 and later, the [`import` block](https://developer.hashicorp.com/terraform/language/import) can be used with the `id` attribute, for example:
+
+{{ tffile .ImportIDConfigFile }}
+{{- end }}

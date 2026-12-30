@@ -1,0 +1,342 @@
+{
+  "github.com/Masterminds/semver/v3": {
+    "supplier": {
+      "name": "Masterminds"
+    }
+  },
+  "github.com/agext/levenshtein": {
+    "supplier": {
+      "name": "ALRUX Inc."
+    }
+  },
+  "github.com/apparentlymart/go-textseg/v15": {
+    "supplier": {
+      "name": "Martin Atkins"
+    }
+  },
+  "github.com/avast/retry-go/v4": {
+    "supplier": {
+      "name": "Avast"
+    }
+  },
+  "github.com/aws/smithy-go": {
+    "supplier": {
+      "name": "Amazon Web Services"
+    }
+  },
+  "github.com/cespare/xxhash/v2": {
+    "supplier": {
+      "name": "Caleb Spare"
+    }
+  },
+  "github.com/clipperhouse/displaywidth": {
+    "supplier": {
+      "name": "Matt Sherman"
+    }
+  },
+  "github.com/clipperhouse/uax29/v2": {
+    "supplier": {
+      "name": "Matt Sherman"
+    }
+  },
+  "github.com/davecgh/go-spew": {
+    "supplier": {
+      "name": "Dave Collins"
+    }
+  },
+  "github.com/fatih/color": {
+    "supplier": {
+      "name": "Fatih Arslan"
+    }
+  },
+  "github.com/golang/protobuf": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "github.com/google/go-cmp": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "github.com/google/uuid": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "github.com/hashicorp/cronexpr": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/errwrap": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/go-argmapper": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/go-cleanhttp": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/go-hclog": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/go-multierror": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/go-plugin": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/go-retryablehttp": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/go-uuid": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/go-version": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/hc-install": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/hcl/v2": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/opaqueany": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/protostructure": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/terraform-plugin-framework": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/terraform-plugin-framework-validators": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/terraform-plugin-go": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/terraform-plugin-log": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/terraform-registry-address": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/terraform-svchost": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/hashicorp/yamux": {
+    "supplier": {
+      "name": "HashiCorp"
+    }
+  },
+  "github.com/iancoleman/strcase": {
+    "supplier": {
+      "name": "Ian Coleman"
+    }
+  },
+  "github.com/mattn/go-colorable": {
+    "supplier": {
+      "name": "mattn"
+    }
+  },
+  "github.com/mattn/go-isatty": {
+    "supplier": {
+      "name": "mattn"
+    }
+  },
+  "github.com/mattn/go-runewidth": {
+    "supplier": {
+      "name": "mattn"
+    }
+  },
+  "github.com/mitchellh/go-homedir": {
+    "supplier": {
+      "name": "Mitchell Hashimoto"
+    }
+  },
+  "github.com/mitchellh/go-testing-interface": {
+    "supplier": {
+      "name": "Mitchell Hashimoto"
+    }
+  },
+  "github.com/mitchellh/go-wordwrap": {
+    "supplier": {
+      "name": "Mitchell Hashimoto"
+    }
+  },
+  "github.com/oklog/run": {
+    "supplier": {
+      "name": "OK Log"
+    }
+  },
+  "github.com/olekukonko/cat": {
+    "supplier": {
+      "name": "Oleku Konko"
+    }
+  },
+  "github.com/olekukonko/errors": {
+    "supplier": {
+      "name": "Oleku Konko"
+    }
+  },
+  "github.com/olekukonko/ll": {
+    "supplier": {
+      "name": "Oleku Konko"
+    }
+  },
+  "github.com/olekukonko/tablewriter": {
+    "supplier": {
+      "name": "Oleku Konko"
+    }
+  },
+  "github.com/pmezard/go-difflib": {
+    "supplier": {
+      "name": "Patrick Mézard"
+    }
+  },
+  "github.com/qiangxue/go-env": {
+    "supplier": {
+      "name": "Qiang Xue"
+    }
+  },
+  "github.com/stretchr/objx": {
+    "supplier": {
+      "name": "Stretchr, Inc."
+    }
+  },
+  "github.com/stretchr/testify": {
+    "supplier": {
+      "name": "Stretchr, Inc."
+    }
+  },
+  "github.com/vmihailenco/msgpack/v5": {
+    "supplier": {
+      "name": "Vladimir Mihailenco"
+    }
+  },
+  "github.com/vmihailenco/tagparser/v2": {
+    "supplier": {
+      "name": "Vladimir Mihailenco"
+    }
+  },
+  "github.com/zclconf/go-cty": {
+    "supplier": {
+      "name": "zclconf"
+    }
+  },
+  "github.com/zclconf/go-cty-yaml": {
+    "supplier": {
+      "name": "zclconf"
+    }
+  },
+  "gitlab.com/infor-cloud/martian-cloud/phobos/phobos-api": {
+    "supplier": {
+      "name": "Infor"
+    }
+  },
+  "gitlab.com/infor-cloud/martian-cloud/phobos/phobos-plugin-sdk": {
+    "supplier": {
+      "name": "Infor"
+    }
+  },
+  "gitlab.com/infor-cloud/martian-cloud/tharsis/tharsis-api": {
+    "supplier": {
+      "name": "Infor"
+    }
+  },
+  "go.opentelemetry.io/otel": {
+    "supplier": {
+      "name": "OpenTelemetry"
+    }
+  },
+  "go.opentelemetry.io/otel/trace": {
+    "supplier": {
+      "name": "OpenTelemetry"
+    }
+  },
+  "golang.org/x/mod": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "golang.org/x/net": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "golang.org/x/sys": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "golang.org/x/text": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "google.golang.org/genproto/googleapis/rpc": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "google.golang.org/grpc": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "google.golang.org/protobuf": {
+    "supplier": {
+      "name": "Google"
+    }
+  },
+  "gopkg.in/yaml.v3": {
+    "supplier": {
+      "name": "go-yaml"
+    }
+  },
+  "std": {
+    "supplier": {
+      "name": "Google"
+    }
+  }
+}
