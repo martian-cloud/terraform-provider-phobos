@@ -467,7 +467,7 @@ func (t *vcsProviderResource) Update(ctx context.Context,
 		if resp.Diagnostics.HasError() {
 			return
 		}
-		updateReq.ExtraOauthScopes = &pb.StringList{Values: scopes}
+		updateReq.ExtraOauthScopesList = &pb.StringList{Values: scopes}
 	}
 
 	updated, err := t.client.VCSProvidersClient.UpdateVCSProvider(ctx, updateReq)
